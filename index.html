@@ -2054,8 +2054,8 @@
       ["VIDEO"], ["\u25b6\ufe0e", "Game film", go.onGameFilm], ["\u25c6", "Video tagger", go.onVideoHub, true],
       ["MATCH"], ["+", "New match", go.onNewMatch, true], ["\u25c9", "Live Stats Pad", go.onLivePad, true], ["\u25ce", "Pitch map", go.onPitchMap], ["vs", "Opposition", go.onOpposition],
       ["\u2630", "Match information", go.onLineups, true], ["\u2191", "Import data", go.onImport, true],
-      ["CLUB"], ["\u25c9", "Squad", go.onSquad, true], ["\u2605", "Fan Zone", go.onLive, true], ["\u26ca", "Tactical pad", go.onTactic], ["\u2699", "Tagging template", go.onTemplate, true]
-    ].filter(function(n) { return !(n[3] && isPlayer); });
+      ["CLUB"], go.onTraining ? ["\u25f7", "Training", go.onTraining] : null, ["\u25c9", "Squad", go.onSquad, true], ["\u2605", "Fan Zone", go.onLive, true], ["\u26ca", "Tactical pad", go.onTactic], ["\u2699", "Tagging template", go.onTemplate, true]
+    ].filter(function(n) { return n && !(n[3] && isPlayer); });
     var navBtn = function(n, i) {
       if (n.length === 1) return React.createElement("div", { key: "l" + i, className: "rsa-hs-lbl", style: { fontSize: FS.xs, letterSpacing: 1.5, color: C.slateD, fontFamily: MONO, fontWeight: 700, padding: "14px 12px 6px" } }, n[0]);
       var on = n[1] === active;
@@ -2078,6 +2078,330 @@
     return React.createElement("div", { className: "rs-wide rsa-fb rsa-hsw" + (compact ? " rsa-hs-compact" : ""), style: { minHeight: "100dvh", background: C.bg, color: C.white } },
       React.createElement("div", { className: "rsa-hs-app" }, React.createElement(SideNav, { go: go, active: active, isPlayer: isPlayer }),
         React.createElement("div", { className: "rsa-hs-content", "data-nav-page": active, style: { minWidth: 0 } }, children)));
+  }
+  // Training (clubs.training): players read the session plan before training and check in
+  // afterwards with feedback; management plan sessions and read check-ins, knocks, attendance
+  // and feedback. Players only ever see their own entries (training_me); management read
+  // everything through training_admin, which drops the name from feedback sent without one.
+  var TR_REASONS = ["Work or college", "Injured", "Sick", "Travel", "Family", "Other"];
+  var TR_AREAS = ["Hamstring", "Calf", "Quad", "Groin", "Knee", "Ankle", "Back", "Shoulder", "Head or concussion", "Other"];
+  var TR_LIB = [["Warm-up", "Dynamic warm-up and ball work", 12], ["Kick-passing", "Pairs, both feet, 20 to 40m", 10], ["Hand-passing", "Moving in threes, give and go", 8],
+    ["Breaking ball", "Contest under a long kickout", 15], ["Kickout shapes", "Run our set-ups, keeper picks", 12], ["Tackle technique", "Side-on, no fouls, in pairs", 10],
+    ["Small-sided game", "Conditioned game", 20], ["Shooting", "Points from play and frees", 12], ["Shooting from 40m", "Two-point range, left and right", 12],
+    ["Defensive shape", "Walk through, then live", 12], ["Conditioning", "Repeat sprints", 8], ["Cool-down", "Stretch and debrief", 5]];
+  var TR_COLS = ["#6B7280", "#4A9EFF", "#F0C040", "#34C967", "#A855F7", "#E5675C", "#3FB6A8"];
+  function trStatusOf(s) {
+    return s === "full" ? ["Trained fully", C.greenB] : s === "limited" ? ["Held back by a knock", C.gold] : s === "injured" ? ["Came, could not train", C.gold] : s === "missed" ? ["Missed", C.red] : ["Not checked in", C.slateD];
+  }
+  function trEndOf(s) { return new Date(new Date(s.starts_at).getTime() + (s.minutes || 80) * 60000); }
+  function trWhen(iso) {
+    var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
+    var t = (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? "am" : "pm");
+    return d.toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" }) + " \u00b7 " + t;
+  }
+  function trDay(iso) { return new Date(iso).toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" }); }
+  // Sessions with a plan, the next one not yet finished, and the latest finished in the last three days.
+  function trNext(ss) { var now = Date.now(); return (ss || []).filter(function(s) { return !s.cancelled && trEndOf(s).getTime() > now; }).sort(function(a, b) { return new Date(a.starts_at) - new Date(b.starts_at); })[0] || null; }
+  function trLastDone(ss, days) { var now = Date.now(); return (ss || []).filter(function(s) { var e = trEndOf(s).getTime(); return !s.cancelled && e <= now && now - e <= (days || 3) * 864e5; }).sort(function(a, b) { return new Date(b.starts_at) - new Date(a.starts_at); })[0] || null; }
+  function trDone(ss) { var now = Date.now(); return (ss || []).filter(function(s) { return !s.cancelled && trEndOf(s).getTime() <= now; }).sort(function(a, b) { return new Date(b.starts_at) - new Date(a.starts_at); }); }
+  function trPill(text, tint, key) { return React.createElement("span", { key: key, style: { display: "inline-block", padding: "3px 9px", borderRadius: RAD.pill, background: tint + ALPHA.faint, border: "1px solid " + tint + ALPHA.mid, color: tint, fontSize: FS.xs, fontWeight: 800, whiteSpace: "nowrap" } }, text); }
+  function trCardS() { return { background: C.bgCard, border: "1px solid " + C.border, borderRadius: RAD.xl, padding: 14, display: "flex", flexDirection: "column", gap: 10 }; }
+  function trLabS() { return { fontSize: FS.xs, letterSpacing: 1.5, color: C.slateD, fontFamily: MONO, fontWeight: 700 }; }
+  function trBtn(on, tint) { return { minHeight: 44, padding: "0 14px", borderRadius: RAD.lg, border: "1px solid " + (on ? (tint || C.accL) : C.border), background: on ? (tint || C.acc) + ALPHA.faint : C.field, color: on ? (tint || C.accL) : C.white, fontSize: FS.md, fontWeight: 700, cursor: "pointer", textAlign: "left" }; }
+  function trGoS() { return { minHeight: 46, padding: "0 18px", borderRadius: RAD.lg, border: "none", background: C.acc, color: C.accT, fontSize: FS.md, fontWeight: 800, cursor: "pointer" }; }
+  function trInS() { return { width: "100%", boxSizing: "border-box", background: C.field, border: "1px solid " + C.border, borderRadius: RAD.md, color: C.white, fontSize: FS.md, padding: "10px 12px", fontFamily: "inherit" }; }
+  function trChips(list, cur, pick) {
+    return React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } }, list.map(function(x) {
+      var on = cur === x;
+      return React.createElement("button", { key: x, "aria-pressed": on, onClick: function() { pick(x); }, style: { minHeight: 36, padding: "0 12px", borderRadius: RAD.pill, border: "1px solid " + (on ? C.accL : C.border), background: on ? C.acc + ALPHA.faint : C.field, color: on ? C.accL : C.slate, fontSize: FS.sm, fontWeight: 700, cursor: "pointer" } }, x);
+    }));
+  }
+  function trPage(title, sub, back, body) {
+    return React.createElement("div", { className: "rs-wide rsa-fb", "data-training": "1", style: { minHeight: "100dvh", background: C.bg, color: C.white } },
+      React.createElement("div", { style: { padding: "14px 18px", borderBottom: "1px solid " + C.border, display: "flex", alignItems: "center", gap: 10 } },
+        React.createElement("button", { onClick: back, "aria-label": "Back", style: { background: "none", border: "none", color: C.slate, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, padding: 0, margin: "-11px -6px", borderRadius: RAD.lg } }, React.createElement(Back, { s: 20 })),
+        React.createElement("div", null, React.createElement("div", { style: { fontSize: FS.lg, fontWeight: 800 } }, title), React.createElement("div", { style: { fontSize: FS.xs, color: C.slate, fontFamily: MONO } }, sub))),
+      body);
+  }
+  function trBlocks(plan) {
+    var tot = (plan || []).reduce(function(a, b) { return a + (+b.min || 0); }, 0) || 1;
+    return React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+      React.createElement("div", { "aria-hidden": true, style: { display: "flex", gap: 2, height: 10, borderRadius: 5, overflow: "hidden", background: C.field } }, plan.map(function(b, i) { return React.createElement("i", { key: i, style: { flex: (+b.min || 1) / tot, background: TR_COLS[i % TR_COLS.length] } }); })),
+      plan.map(function(b, i) {
+        return React.createElement("div", { key: i, "data-tr-block": "1", style: { display: "grid", gridTemplateColumns: "44px minmax(0,1fr)", gap: 12, alignItems: "center", background: C.field, border: "1px solid " + C.border, borderLeft: "4px solid " + TR_COLS[i % TR_COLS.length], borderRadius: RAD.lg, padding: "9px 12px" } },
+          React.createElement("div", { style: { textAlign: "center", fontWeight: 800, fontSize: FS.lg } }, String(b.min || 0), React.createElement("div", { style: { fontSize: 9, color: C.slateD, letterSpacing: 1 } }, "MIN")),
+          React.createElement("div", { style: { minWidth: 0 } }, React.createElement("div", { style: { fontWeight: 700 } }, b.name), b.desc && React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, b.desc)));
+      }));
+  }
+
+  // The player side: tonight, the check-in after training, and their own season.
+  function TrainingPlayer({ club, back }) {
+    const [d, setD] = useState(null);
+    const [err, setErr] = useState("");
+    const [tab, setTab] = useState("tonight");
+    const [uid, setUid] = useState(null);
+    const [f, setF] = useState({});
+    const [busy, setBusy] = useState(false);
+    const [saved, setSaved] = useState("");
+    const [q, setQ] = useState("");
+    function trLoad() { db.rpc("training_me", { p_club: club.id }).then(function(r) { if (r.error) setErr(r.error.message || "Could not load training"); else setD(r.data || { sessions: [], checkins: [], feedback: [], squad: [] }); }, function() { setErr("Could not load training"); }); }
+    useEffect(function() { trLoad(); db.auth.getUser().then(function(r) { setUid(r && r.data && r.data.user ? r.data.user.id : null); }); }, [club.id]);
+    if (err) return trPage("Training", "", back, React.createElement("div", { style: { padding: 18, color: C.red } }, err));
+    if (!d) return trPage("Training", "\u2026", back, React.createElement("div", { style: { padding: 18 } }, React.createElement(SkelRows, { n: 4, h: 60 })));
+    var wrap = function(kids) { return React.createElement("div", { style: { maxWidth: 560, margin: "0 auto", padding: "16px 16px 48px", display: "flex", flexDirection: "column", gap: 12 } }, kids); };
+    // First visit: which squad name is this login?
+    if (!d.player) {
+      var list = (d.squad || []).filter(function(p) { return !q || p.name.toLowerCase().indexOf(q.toLowerCase()) >= 0; });
+      return trPage("Training", club.name, back, wrap([
+        React.createElement("div", { key: "h", style: trCardS() }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, "Which player are you?"),
+          React.createElement("div", { style: { color: C.slate, fontSize: FS.md } }, "Pick your name once so management know whose check-in is whose. Only management see your check-ins."),
+          React.createElement("input", { value: q, onChange: function(e) { setQ(e.target.value); }, placeholder: "Search the squad", "aria-label": "Search the squad", style: trInS() })),
+        React.createElement("div", { key: "l", "data-tr-pick": "1", style: { display: "flex", flexDirection: "column", gap: 6 } }, list.length ? list.map(function(p) {
+          return React.createElement("button", { key: p.id, disabled: busy || !uid, onClick: function() {
+            setBusy(true);
+            db.from("player_logins").upsert({ user_id: uid, club_id: club.id, player_id: p.id }).then(function(r) { setBusy(false); if (r.error) setErr(r.error.message); else setD(Object.assign({}, d, { player: { id: p.id, name: p.name } })); });
+          }, style: trBtn(false) }, p.name);
+        }) : React.createElement("div", { style: { color: C.slate } }, "Your name is not in the squad list yet. Ask management to add you."))]));
+    }
+    var next = trNext(d.sessions), last = trLastDone(d.sessions, 3);
+    var myC = function(sid) { return (d.checkins || []).filter(function(c) { return c.session_id === sid; })[0] || null; };
+    var myF = function(sid) { return (d.feedback || []).filter(function(c) { return c.session_id === sid; })[0] || null; };
+    var body = [];
+    body.push(React.createElement("div", { key: "tabs", style: { alignSelf: "flex-start" } }, React.createElement(SegPick, { label: "Training", opts: [["tonight", next && new Date(next.starts_at).toDateString() === new Date().toDateString() ? "TONIGHT" : "NEXT SESSION"], ["checkin", "CHECK IN"], ["season", "MY SEASON"]], value: tab, onPick: function(v) { setTab(v); setSaved(""); } })));
+    if (tab === "tonight") {
+      if (!next) body.push(React.createElement("div", { key: "n", style: trCardS() }, React.createElement("div", { style: { fontWeight: 700 } }, "No session planned yet."), React.createElement("div", { style: { color: C.slate } }, "When management add the next one, it shows here with the plan.")));
+      else {
+        body.push(React.createElement("div", { key: "t", "data-tr-next": "1", style: trCardS() }, React.createElement("div", { style: trLabS() }, "NEXT SESSION"), React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, trWhen(next.starts_at)),
+          React.createElement("div", { style: { color: C.slate } }, (next.venue ? next.venue + " \u00b7 " : "") + (next.minutes || 80) + " minutes")));
+        if (!next.show_plan) body.push(React.createElement("div", { key: "p", style: Object.assign({}, trCardS(), { color: C.slate }) }, "Management have not shared the plan for this session."));
+        else {
+          if (next.focus) body.push(React.createElement("div", { key: "f", style: Object.assign({}, trCardS(), { borderLeft: "4px solid " + C.gold }) }, React.createElement("div", { style: Object.assign({}, trLabS(), { color: C.gold }) }, "FOCUS"), React.createElement("div", { style: { fontSize: FS.lg, fontWeight: 800 } }, next.focus), next.focus_note && React.createElement("div", { style: { color: C.slate } }, next.focus_note)));
+          if ((next.plan || []).length) body.push(React.createElement("div", { key: "b", style: trCardS() }, React.createElement("div", { style: trLabS() }, "THE SESSION"), trBlocks(next.plan)));
+          else if (!next.focus) body.push(React.createElement("div", { key: "e", style: Object.assign({}, trCardS(), { color: C.slate }) }, "The plan for this session is still being put together."));
+        }
+      }
+    } else if (tab === "checkin") {
+      if (!last) body.push(React.createElement("div", { key: "n", style: trCardS() }, React.createElement("div", { style: { fontWeight: 700 } }, "Nothing to check in for."), React.createElement("div", { style: { color: C.slate } }, "Check-in opens when a session finishes and stays open for three days.")));
+      else {
+        var have = myC(last.id), hf = myF(last.id);
+        var cur = Object.assign({ status: have && have.status, reason: have && have.reason, area: have && have.area, side: (have && have.side) || "Left", note: (have && have.note) || "", rating: hf ? hf.rating : 0, comment: (hf && hf.comment) || "", anon: hf ? hf.anon : true }, f);
+        var put = function(o) { setF(Object.assign({}, f, o)); setSaved(""); };
+        var hurt = cur.status === "limited" || cur.status === "injured";
+        var ok = cur.status === "full" || (cur.status === "missed" && cur.reason) || (hurt && cur.area);
+        var ci = React.createElement("div", { key: "c", "data-tr-checkin": "1", style: trCardS() },
+          React.createElement("div", { style: trLabS() }, "CHECK IN \u00b7 " + trWhen(last.starts_at).toUpperCase()),
+          React.createElement("div", { style: { fontSize: FS.lg, fontWeight: 800 } }, "How did you get on?"),
+          [["full", "Trained fully"], ["limited", "Trained, but held back by a knock"], ["injured", "Came, but couldn\u2019t train (injured)"], ["missed", "Didn\u2019t make it"]].map(function(o) {
+            return React.createElement("button", { key: o[0], "aria-pressed": cur.status === o[0], onClick: function() { put({ status: o[0] }); }, style: trBtn(cur.status === o[0]) }, o[1]); }),
+          hurt && React.createElement("div", { style: trLabS() }, "WHERE IS IT?"), hurt && trChips(TR_AREAS, cur.area, function(x) { put({ area: x }); }),
+          hurt && cur.area && !/Head|Back/.test(cur.area) && trChips(["Left", "Right", "Both"], cur.side, function(x) { put({ side: x }); }),
+          hurt && cur.area === "Head or concussion" && React.createElement("div", { style: { padding: 12, borderRadius: RAD.lg, background: C.gold + ALPHA.faint, border: "1px solid " + C.gold + ALPHA.mid } }, React.createElement("b", null, "Possible concussion. "), "Do not train or play until a doctor has cleared you. Management will follow the return-to-play steps."),
+          cur.status === "missed" && React.createElement("div", { style: trLabS() }, "WHY NOT?"), cur.status === "missed" && trChips(TR_REASONS, cur.reason, function(x) { put({ reason: x }); }),
+          cur.status && React.createElement("textarea", { value: cur.note, onChange: function(e) { put({ note: e.target.value }); }, placeholder: "Anything management should know (optional)", "aria-label": "Note for management", rows: 2, style: Object.assign({}, trInS(), { resize: "vertical" }) }),
+          cur.status && React.createElement("button", { disabled: !ok || busy, onClick: function() {
+            setBusy(true);
+            var row = { session_id: last.id, club_id: club.id, user_id: uid, status: cur.status, reason: cur.status === "missed" ? cur.reason : null, area: hurt ? cur.area : null, side: hurt && !/Head|Back/.test(cur.area || "") ? cur.side : null, note: cur.note || null, updated_at: new Date().toISOString(), updated_by: uid };
+            db.from("training_checkins").upsert(row, { onConflict: "session_id,user_id" }).then(function(r) { setBusy(false); if (r.error) { setErr(r.error.message); return; }
+              setD(Object.assign({}, d, { checkins: (d.checkins || []).filter(function(c) { return c.session_id !== last.id; }).concat([row]) })); setF({}); setSaved("checkin"); });
+          }, style: Object.assign({}, trGoS(), { opacity: ok ? 1 : 0.4 }) }, have ? "Update check-in" : "Check in"),
+          saved === "checkin" && React.createElement("div", { "data-tr-saved": "1", style: { color: C.greenB, fontWeight: 700 } }, "Checked in. Management can see it now."),
+          React.createElement("div", { style: { fontSize: FS.sm, color: C.slateD } }, "\u1f512 Only management see this. Other players never do."));
+        body.push(ci);
+        if (cur.status !== "missed") body.push(React.createElement("div", { key: "fb", "data-tr-feedback": "1", style: trCardS() },
+          React.createElement("div", { style: trLabS() }, "FEEDBACK"), React.createElement("div", { style: { fontSize: FS.lg, fontWeight: 800 } }, "How was the session?"),
+          React.createElement("div", { role: "group", "aria-label": "Rating out of 5", style: { display: "flex", gap: 6 } }, [1, 2, 3, 4, 5].map(function(v) {
+            return React.createElement("button", { key: v, "aria-label": v + " out of 5", onClick: function() { put({ rating: v }); }, style: { background: "none", border: "none", boxShadow: "none", padding: 0, fontSize: 32, lineHeight: 1, cursor: "pointer", color: v <= cur.rating ? C.gold : C.border } }, "\u2605"); })),
+          React.createElement("textarea", { value: cur.comment, onChange: function(e) { put({ comment: e.target.value }); }, placeholder: "How are things going? What worked, what did not (optional)", "aria-label": "Feedback", rows: 2, style: Object.assign({}, trInS(), { resize: "vertical" }) }),
+          React.createElement("label", { style: { display: "flex", alignItems: "center", gap: 10, color: C.slate, fontSize: FS.md, cursor: "pointer" } }, React.createElement("input", { type: "checkbox", checked: !!cur.anon, onChange: function(e) { put({ anon: e.target.checked }); }, style: { width: 20, height: 20 } }), "Send without my name"),
+          React.createElement("button", { disabled: !cur.rating || busy, onClick: function() {
+            setBusy(true);
+            var row = { session_id: last.id, club_id: club.id, user_id: uid, rating: cur.rating, comment: cur.comment || null, anon: !!cur.anon };
+            db.from("training_feedback").upsert(row, { onConflict: "session_id,user_id" }).then(function(r) { setBusy(false); if (r.error) { setErr(r.error.message); return; }
+              setD(Object.assign({}, d, { feedback: (d.feedback || []).filter(function(c) { return c.session_id !== last.id; }).concat([row]) })); setF({}); setSaved("feedback"); });
+          }, style: Object.assign({}, trGoS(), { opacity: cur.rating ? 1 : 0.4 }) }, hf ? "Update feedback" : "Send feedback"),
+          saved === "feedback" && React.createElement("div", { style: { color: C.greenB, fontWeight: 700 } }, "Thanks, your feedback is in.")));
+      }
+    } else {
+      var done = trDone(d.sessions), tr = done.filter(function(s) { var c = myC(s.id); return c && (c.status === "full" || c.status === "limited"); }).length;
+      body.push(React.createElement("div", { key: "s", "data-tr-season": "1", style: trCardS() }, React.createElement("div", { style: trLabS() }, "MY SEASON"),
+        React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, done.length ? tr + " of " + done.length + " sessions \u00b7 " + Math.round(100 * tr / done.length) + "%" : "No sessions yet"),
+        done.slice(0, 12).map(function(s) { var c = myC(s.id), lab = trStatusOf(c && c.status);
+          return React.createElement("div", { key: s.id, style: { display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 0", borderTop: "1px solid " + C.border, fontSize: FS.md } }, React.createElement("span", null, trDay(s.starts_at)), trPill(lab[0] + (c && c.reason ? " \u00b7 " + c.reason : c && c.area ? " \u00b7 " + c.area : ""), lab[1])); })));
+    }
+    return trPage("Training", d.player.name + " \u00b7 " + club.name, back, wrap(body));
+  }
+
+  // The management side.
+  function TrainingAdmin({ club, back }) {
+    const [ss, setSs] = useState(null);
+    const [ad, setAd] = useState(null);
+    const [err, setErr] = useState("");
+    const [tab, setTab] = useState("checkins");
+    const [sel, setSel] = useState(null);
+    const [edit, setEdit] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [msg, setMsg] = useState("");
+    const [nw, setNw] = useState({ date: "", time: "19:30", venue: "", minutes: 80, weeks: 1 });
+    function trLoadAll() {
+      db.from("training_sessions").select("*").eq("club_id", club.id).order("starts_at").then(function(r) { if (r.error) setErr(r.error.message); else setSs(r.data || []); });
+      db.rpc("training_admin", { p_club: club.id }).then(function(r) { if (r.error) setErr(r.error.message); else setAd(r.data || { members: [], checkins: [], feedback: [] }); });
+    }
+    useEffect(function() { trLoadAll(); }, [club.id]);
+    if (err) return trPage("Training", club.name, back, React.createElement("div", { style: { padding: 18, color: C.red } }, err));
+    if (!ss || !ad) return trPage("Training", "\u2026", back, React.createElement("div", { style: { padding: 18 } }, React.createElement(SkelRows, { n: 5, h: 50 })));
+    var players = (ad.members || []).filter(function(m) { return m.role === "player"; });
+    var nameOf = function(m) { return m.name || "Not linked \u00b7 joined " + (m.joined ? trDay(m.joined) : "?"); };
+    var done = trDone(ss), next = trNext(ss);
+    var cks = ad.checkins || [];
+    var ckOf = function(sid, u) { return cks.filter(function(c) { return c.session_id === sid && c.user_id === u; })[0] || null; };
+    var pickSess = function(list, cur, set) {
+      return React.createElement("select", { value: cur || "", onChange: function(e) { set(e.target.value); }, "aria-label": "Session", style: Object.assign({}, trInS(), { maxWidth: 320 }) },
+        list.map(function(s) { return React.createElement("option", { key: s.id, value: s.id }, trWhen(s.starts_at) + (s.cancelled ? " (cancelled)" : "")); }));
+    };
+    var body = [], W = { maxWidth: 1000, margin: "0 auto", padding: "16px 16px 48px", display: "flex", flexDirection: "column", gap: 14 };
+    body.push(React.createElement("div", { key: "tabs", style: { overflowX: "auto" } }, React.createElement(SegPick, { label: "Training", opts: [["checkins", "CHECK-INS"], ["plan", "SESSION PLAN"], ["knocks", "KNOCKS"], ["attendance", "ATTENDANCE"], ["feedback", "FEEDBACK"], ["sessions", "SESSIONS"]], value: tab, onPick: function(v) { setTab(v); setMsg(""); setEdit(null); } })));
+    if (!ss.length && tab !== "sessions") body.push(React.createElement("div", { key: "none", style: trCardS() }, React.createElement("div", { style: { fontWeight: 700 } }, "No sessions yet."), React.createElement("div", { style: { color: C.slate } }, "Add your training nights under Sessions, once or every week, and players will see them."), React.createElement("button", { onClick: function() { setTab("sessions"); }, style: Object.assign({}, trGoS(), { alignSelf: "flex-start" }) }, "Add sessions")));
+    else if (tab === "checkins") {
+      var s0 = ss.filter(function(s) { return s.id === sel; })[0] || done[0] || null;
+      if (!s0) body.push(React.createElement("div", { key: "n", style: trCardS() }, "No session has finished yet. Check-ins open when one ends."));
+      else {
+        var n = { full: 0, limited: 0, injured: 0, missed: 0, none: 0 };
+        players.forEach(function(m) { var c = ckOf(s0.id, m.user_id); n[c ? c.status : "none"]++; });
+        body.push(React.createElement("div", { key: "h", style: { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" } }, pickSess(done, s0.id, setSel),
+          React.createElement("button", { onClick: function() { var t = "Training check-in: tap to tell us how you got on tonight " + window.location.origin + window.location.pathname; try { navigator.clipboard.writeText(t).then(function() { setMsg("Copied. Paste it into the squad WhatsApp."); }, function() { setMsg(t); }); } catch (e) { setMsg(t); } }, style: trBtn(false) }, "Copy check-in reminder")));
+        if (msg) body.push(React.createElement("div", { key: "m", style: { color: C.greenB, fontSize: FS.sm } }, msg));
+        body.push(React.createElement("div", { key: "c", "data-tr-counts": "1", style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 } }, [["Trained fully", n.full], ["Held back", n.limited], ["Came, could not train", n.injured], ["Missed", n.missed], ["Not checked in", n.none]].map(function(c) {
+          return React.createElement("div", { key: c[0], style: { background: C.bgCard, border: "1px solid " + C.border, borderRadius: RAD.lg, padding: "10px 12px" } }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, String(c[1])), React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, c[0])); })));
+        body.push(React.createElement("div", { key: "t", style: Object.assign({}, trCardS(), { padding: "4px 14px" }) }, players.length ? players.map(function(m) {
+          var c = ckOf(s0.id, m.user_id), lab = trStatusOf(c && c.status);
+          return React.createElement("div", { key: m.user_id, "data-tr-row": m.name || "unlinked", style: { display: "flex", flexWrap: "wrap", gap: "6px 10px", alignItems: "center", padding: "10px 0", borderTop: "1px solid " + C.border } },
+            React.createElement("span", { style: { flex: "1 1 160px", fontWeight: 600, color: m.name ? C.white : C.slateD, minWidth: 0 } }, nameOf(m)),
+            React.createElement("div", { style: { order: 3, flex: "1 1 100%", display: "flex", flexWrap: "wrap", gap: 8, alignItems: "baseline" } }, trPill(lab[0] + (c && c.reason ? " \u00b7 " + c.reason : c && c.area ? " \u00b7 " + c.area : ""), lab[1]),
+              c && c.note && React.createElement("span", { style: { fontSize: FS.sm, color: C.slate, minWidth: 0 } }, c.note)),
+            React.createElement("select", { value: c ? c.status : "", "aria-label": "Correct check-in for " + nameOf(m), onChange: function(e) {
+              var v = e.target.value; if (!v) return;
+              var row = { session_id: s0.id, club_id: club.id, user_id: m.user_id, status: v, reason: c ? c.reason : null, area: c ? c.area : null, side: c ? c.side : null, note: c ? c.note : null, updated_at: new Date().toISOString() };
+              db.from("training_checkins").upsert(row, { onConflict: "session_id,user_id" }).then(function(r) { if (r.error) { setErr(r.error.message); return; } setAd(Object.assign({}, ad, { checkins: cks.filter(function(x) { return !(x.session_id === s0.id && x.user_id === m.user_id); }).concat([Object.assign({}, c || {}, row)]) })); });
+            }, style: Object.assign({}, trInS(), { width: "auto", padding: "6px 8px", fontSize: FS.sm }) }, [React.createElement("option", { key: "", value: "" }, "Set\u2026")].concat([["full", "Trained fully"], ["limited", "Held back"], ["injured", "Could not train"], ["missed", "Missed"]].map(function(o) { return React.createElement("option", { key: o[0], value: o[0] }, o[1]); }))));
+        }) : React.createElement("div", { style: { padding: "12px 0", color: C.slate } }, "No players have joined with the club code yet.")));
+      }
+    } else if (tab === "plan") {
+      var up = ss.filter(function(s) { return !s.cancelled && trEndOf(s).getTime() > Date.now(); });
+      var sp = ss.filter(function(s) { return s.id === sel; })[0] || next || up[0] || done[0];
+      if (!sp) body.push(React.createElement("div", { key: "n", style: trCardS() }, "Add a session first."));
+      else {
+        var ed = edit && edit.id === sp.id ? edit : { id: sp.id, focus: sp.focus || "", focus_note: sp.focus_note || "", plan: (sp.plan || []).map(function(b) { return Object.assign({}, b); }), show_plan: sp.show_plan !== false, dirty: false };
+        var upd = function(o) { setEdit(Object.assign({}, ed, o, { dirty: true })); setMsg(""); };
+        var tot = ed.plan.reduce(function(a, b) { return a + (+b.min || 0); }, 0);
+        var inPlan = ed.plan.map(function(b) { return b.name; });
+        body.push(React.createElement("div", { key: "h", style: { display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", justifyContent: "space-between" } }, pickSess(up.concat(done.slice(0, 6)), sp.id, function(v) { setSel(v); setEdit(null); }),
+          trPill(tot + " of " + (sp.minutes || 80) + " min planned", tot > (sp.minutes || 80) ? C.red : C.greenB)));
+        body.push(React.createElement("div", { key: "f", style: Object.assign({}, trCardS(), { borderLeft: "4px solid " + C.gold }) }, React.createElement("div", { style: Object.assign({}, trLabS(), { color: C.gold }) }, "FOCUS"),
+          React.createElement("input", { value: ed.focus, onChange: function(e) { upd({ focus: e.target.value }); }, placeholder: "e.g. Win the break on our long kickouts", "aria-label": "Focus", style: trInS() }),
+          React.createElement("textarea", { value: ed.focus_note, onChange: function(e) { upd({ focus_note: e.target.value }); }, placeholder: "Why, in a line players will understand (optional)", "aria-label": "Focus note", rows: 2, style: Object.assign({}, trInS(), { resize: "vertical" }) })));
+        body.push(React.createElement("div", { key: "b", "data-tr-plan": "1", style: { display: "flex", flexDirection: "column", gap: 8 } }, ed.plan.map(function(b, i) {
+          var set2 = function(o) { var np = ed.plan.map(function(x) { return Object.assign({}, x); }); Object.assign(np[i], o); upd({ plan: np }); };
+          return React.createElement("div", { key: i, style: { display: "grid", gridTemplateColumns: "54px minmax(0,1fr) auto", gap: 10, alignItems: "center", background: C.bgCard, border: "1px solid " + C.border, borderLeft: "4px solid " + TR_COLS[i % TR_COLS.length], borderRadius: RAD.lg, padding: "8px 10px" } },
+            React.createElement("div", { style: { textAlign: "center", fontWeight: 800, fontSize: FS.lg } }, String(b.min || 0), React.createElement("div", { style: { fontSize: 9, color: C.slateD } }, "MIN")),
+            React.createElement("div", { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 4 } }, React.createElement("input", { value: b.name, onChange: function(e) { set2({ name: e.target.value }); }, "aria-label": "Block name", style: Object.assign({}, trInS(), { padding: "6px 8px", fontWeight: 700 }) }),
+              React.createElement("input", { value: b.desc || "", onChange: function(e) { set2({ desc: e.target.value }); }, placeholder: "Detail (optional)", "aria-label": "Block detail", style: Object.assign({}, trInS(), { padding: "6px 8px", fontSize: FS.sm }) })),
+            React.createElement("div", { style: { display: "flex", gap: 4 } }, [["\u2212", "Less time", function() { set2({ min: Math.max(1, (+b.min || 0) - 2) }); }], ["+", "More time", function() { set2({ min: (+b.min || 0) + 2 }); }], ["\u2715", "Remove", function() { upd({ plan: ed.plan.filter(function(x, j) { return j !== i; }) }); }]].map(function(o) {
+              return React.createElement("button", { key: o[1], "aria-label": o[1] + " for " + b.name, onClick: o[2], style: { width: 36, height: 36, borderRadius: RAD.md, border: "1px solid " + C.border, background: C.field, color: C.white, fontWeight: 800, cursor: "pointer" } }, o[0]); })));
+        })));
+        body.push(React.createElement("div", { key: "l", style: trCardS() }, React.createElement("div", { style: trLabS() }, "ADD A BLOCK"), React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6 } },
+          TR_LIB.filter(function(b) { return inPlan.indexOf(b[0]) < 0; }).map(function(b) { return React.createElement("button", { key: b[0], onClick: function() { upd({ plan: ed.plan.concat([{ name: b[0], desc: b[1], min: b[2] }]) }); }, style: { minHeight: 36, padding: "0 12px", borderRadius: RAD.pill, border: "1px solid " + C.border, background: C.field, color: C.slate, fontSize: FS.sm, fontWeight: 700, cursor: "pointer" } }, "+ " + b[0] + " \u00b7 " + b[2] + " min"); })
+            .concat([React.createElement("button", { key: "own", onClick: function() { upd({ plan: ed.plan.concat([{ name: "New block", desc: "", min: 10 }]) }); }, style: { minHeight: 36, padding: "0 12px", borderRadius: RAD.pill, border: "1px dashed " + C.border, background: "none", color: C.slate, fontSize: FS.sm, fontWeight: 700, cursor: "pointer" } }, "+ Your own")]))));
+        body.push(React.createElement("label", { key: "sh", style: Object.assign({}, trCardS(), { flexDirection: "row", alignItems: "center", cursor: "pointer" }) }, React.createElement("input", { type: "checkbox", checked: ed.show_plan, onChange: function(e) { upd({ show_plan: e.target.checked }); }, style: { width: 20, height: 20 } }),
+          React.createElement("span", null, React.createElement("b", null, "Show the plan to players"), React.createElement("span", { style: { display: "block", color: C.slate, fontSize: FS.sm } }, "They see the focus and each block with its time before training."))));
+        body.push(React.createElement("div", { key: "sv", style: { display: "flex", gap: 10, alignItems: "center" } }, React.createElement("button", { disabled: busy || !ed.dirty, onClick: function() {
+          setBusy(true); var pay = { focus: ed.focus || null, focus_note: ed.focus_note || null, plan: ed.plan, show_plan: ed.show_plan };
+          db.from("training_sessions").update(pay).eq("id", sp.id).then(function(r) { setBusy(false); if (r.error) { setErr(r.error.message); return; } setSs(ss.map(function(x) { return x.id === sp.id ? Object.assign({}, x, pay) : x; })); setEdit(null); setMsg("Plan saved."); });
+        }, style: Object.assign({}, trGoS(), { opacity: ed.dirty ? 1 : 0.4 }) }, "Save plan"), msg && React.createElement("span", { style: { color: C.greenB, fontWeight: 700 } }, msg)));
+      }
+    } else if (tab === "knocks") {
+      var open = [];
+      players.forEach(function(m) {
+        var mine = cks.filter(function(c) { return c.user_id === m.user_id; }).map(function(c) { return { c: c, s: ss.filter(function(x) { return x.id === c.session_id; })[0] }; }).filter(function(x) { return x.s; }).sort(function(a, b) { return new Date(b.s.starts_at) - new Date(a.s.starts_at); });
+        var latest = mine[0];
+        if (latest && (latest.c.status === "limited" || latest.c.status === "injured") && !latest.c.cleared_at) open.push({ m: m, c: latest.c, s: latest.s });
+      });
+      body.push(React.createElement("div", { key: "h" }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, open.length ? open.length + (open.length === 1 ? " player carrying something" : " players carrying something") : "No knocks reported"),
+        React.createElement("div", { style: { color: C.slate, fontSize: FS.sm } }, "From the latest check-in of each player. Only management see this.")));
+      body.push(React.createElement("div", { key: "g", style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 } }, open.map(function(o) {
+        return React.createElement("div", { key: o.m.user_id, "data-tr-knock": o.m.name || "unlinked", style: Object.assign({}, trCardS(), /Head/.test(o.c.area || "") ? { borderColor: C.gold } : {}) },
+          React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" } }, React.createElement("b", null, nameOf(o.m)), trPill((o.c.area || "Knock") + (o.c.side ? " \u00b7 " + o.c.side : ""), C.gold)),
+          React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, trDay(o.s.starts_at) + " \u00b7 " + trStatusOf(o.c.status)[0]),
+          o.c.note && React.createElement("div", { style: { borderLeft: "3px solid " + C.border, paddingLeft: 10, color: C.slate, fontSize: FS.sm } }, o.c.note),
+          React.createElement("button", { onClick: function() { var t = new Date().toISOString(); db.from("training_checkins").update({ cleared_at: t }).eq("id", o.c.id).then(function(r) { if (r.error) { setErr(r.error.message); return; } setAd(Object.assign({}, ad, { checkins: cks.map(function(x) { return x.id === o.c.id ? Object.assign({}, x, { cleared_at: t }) : x; }) })); }); }, style: trBtn(false) }, "Mark fit"));
+      })));
+    } else if (tab === "attendance") {
+      var rows = players.map(function(m) {
+        var cs = done.map(function(s) { return ckOf(s.id, m.user_id); });
+        var trn = cs.filter(function(c) { return c && (c.status === "full" || c.status === "limited"); }).length, held = cs.filter(function(c) { return c && c.status === "limited"; }).length;
+        var rs = {}; cs.forEach(function(c) { if (c && c.status === "missed" && c.reason) rs[c.reason] = (rs[c.reason] || 0) + 1; });
+        var top = Object.keys(rs).sort(function(a, b) { return rs[b] - rs[a]; })[0] || "";
+        return { m: m, trn: trn, held: held, top: top, in: cs.filter(Boolean).length };
+      }).sort(function(a, b) { return b.trn - a.trn; });
+      body.push(React.createElement("div", { key: "h" }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, "Attendance \u00b7 " + done.length + " session" + (done.length === 1 ? "" : "s")), React.createElement("div", { style: { color: C.slate, fontSize: FS.sm } }, "From check-ins. Held back counts as trained. Sessions without a check-in count as not trained.")));
+      body.push(React.createElement("div", { key: "t", "data-tr-attendance": "1", style: Object.assign({}, trCardS(), { padding: "4px 14px" }) }, rows.map(function(r) {
+        var p = done.length ? Math.round(100 * r.trn / done.length) : 0;
+        return React.createElement("div", { key: r.m.user_id, style: { display: "grid", gridTemplateColumns: "minmax(0,1.3fr) 70px minmax(80px,1fr) minmax(0,1fr)", gap: 10, alignItems: "center", padding: "9px 0", borderTop: "1px solid " + C.border, fontSize: FS.md } },
+          React.createElement("span", { style: { fontWeight: 600, color: r.m.name ? C.white : C.slateD, minWidth: 0 } }, nameOf(r.m)),
+          React.createElement("span", { style: { fontFamily: MONO } }, r.trn + " / " + done.length),
+          React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } }, React.createElement("div", { style: { flex: 1, height: 8, borderRadius: 4, background: C.field, overflow: "hidden" } }, React.createElement("i", { style: { display: "block", height: "100%", width: p + "%", background: p >= 75 ? C.greenB : p >= 60 ? C.gold : C.red } })), React.createElement("span", { style: { fontSize: FS.sm, width: 36 } }, p + "%")),
+          React.createElement("span", { style: { fontSize: FS.sm, color: C.slate, minWidth: 0 } }, (r.held ? r.held + " held back" : "") + (r.held && r.top ? " \u00b7 " : "") + (r.top ? "missed mostly: " + r.top : "")));
+      })));
+      var unl = players.filter(function(m) { return !m.player_id; });
+      if (unl.length) body.push(React.createElement("div", { key: "u", style: trCardS() }, React.createElement("div", { style: trLabS() }, "LOGINS NOT LINKED TO A SQUAD NAME"),
+        React.createElement("div", { style: { color: C.slate, fontSize: FS.sm } }, "Players pick their name the first time they open Training. You can also link them here."),
+        unl.map(function(m) { return React.createElement("div", { key: m.user_id, style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" } }, React.createElement("span", { style: { color: C.slate, minWidth: 150 } }, nameOf(m)), React.createElement(TrLinkPick, { club: club, member: m, taken: players.map(function(x) { return x.player_id; }), onDone: trLoadAll })); })));
+    } else if (tab === "feedback") {
+      var fbs = ad.feedback || [];
+      var withFb = done.filter(function(s) { return fbs.some(function(x) { return x.session_id === s.id; }); });
+      body.push(React.createElement("div", { key: "h" }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, "Feedback"), React.createElement("div", { style: { color: C.slate, fontSize: FS.sm } }, "Names only show where a player chose to include theirs.")));
+      if (!withFb.length) body.push(React.createElement("div", { key: "n", style: Object.assign({}, trCardS(), { color: C.slate }) }, "No feedback yet."));
+      withFb.forEach(function(s) {
+        var mine = fbs.filter(function(x) { return x.session_id === s.id; }), avg = mine.reduce(function(a, b) { return a + b.rating; }, 0) / mine.length;
+        body.push(React.createElement("div", { key: s.id, "data-tr-fb": "1", style: trCardS() }, React.createElement("div", { style: { display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" } }, React.createElement("b", null, trWhen(s.starts_at)),
+          React.createElement("span", null, React.createElement("b", { style: { color: C.gold, fontSize: FS.xl } }, "\u2605 " + avg.toFixed(1)), React.createElement("span", { style: { color: C.slate, fontSize: FS.sm } }, " from " + mine.length + (mine.length === 1 ? " player" : " players")))),
+          mine.filter(function(x) { return x.comment; }).map(function(x, i) { return React.createElement("div", { key: i, style: { borderLeft: "3px solid " + C.border, paddingLeft: 10, color: C.slate } }, "\u201c" + x.comment + "\u201d", x.name && React.createElement("span", { style: { color: C.slateD, fontSize: FS.sm } }, " \u00b7 " + x.name)); })));
+      });
+    } else {
+      var addSess = function() {
+        if (!nw.date || !nw.time) { setMsg("Pick a date and a time."); return; }
+        var rows2 = [], base = new Date(nw.date + "T" + nw.time);
+        for (var k = 0; k < Math.max(1, Math.min(26, +nw.weeks || 1)); k++) rows2.push({ club_id: club.id, starts_at: new Date(base.getTime() + k * 7 * 864e5).toISOString(), minutes: +nw.minutes || 80, venue: nw.venue || null, plan: [], show_plan: true });
+        setBusy(true);
+        db.from("training_sessions").insert(rows2).select().then(function(r) { setBusy(false); if (r.error) { setErr(r.error.message); return; } setSs(ss.concat(Array.isArray(r.data) ? r.data : rows2.map(function(x, i) { return Object.assign({ id: "new" + Date.now() + i }, x); }))); setMsg(rows2.length === 1 ? "Session added." : rows2.length + " sessions added."); });
+      };
+      body.push(React.createElement("div", { key: "a", "data-tr-add": "1", style: trCardS() }, React.createElement("div", { style: trLabS() }, "ADD TRAINING"),
+        React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 8 } },
+          React.createElement("input", { type: "date", value: nw.date, onChange: function(e) { setNw(Object.assign({}, nw, { date: e.target.value })); }, "aria-label": "Date", style: trInS() }),
+          React.createElement("input", { type: "time", value: nw.time, onChange: function(e) { setNw(Object.assign({}, nw, { time: e.target.value })); }, "aria-label": "Time", style: trInS() }),
+          React.createElement("input", { value: nw.venue, onChange: function(e) { setNw(Object.assign({}, nw, { venue: e.target.value })); }, placeholder: "Venue", "aria-label": "Venue", style: trInS() }),
+          React.createElement("label", { style: { display: "flex", alignItems: "center", gap: 6, color: C.slate, fontSize: FS.sm } }, React.createElement("input", { type: "number", min: 10, max: 300, value: nw.minutes, onChange: function(e) { setNw(Object.assign({}, nw, { minutes: e.target.value })); }, "aria-label": "Minutes", style: Object.assign({}, trInS(), { width: 80 }) }), "minutes"),
+          React.createElement("label", { style: { display: "flex", alignItems: "center", gap: 6, color: C.slate, fontSize: FS.sm } }, "Every week for", React.createElement("input", { type: "number", min: 1, max: 26, value: nw.weeks, onChange: function(e) { setNw(Object.assign({}, nw, { weeks: e.target.value })); }, "aria-label": "Weeks", style: Object.assign({}, trInS(), { width: 70 }) }), "weeks")),
+        React.createElement("div", { style: { color: C.slate, fontSize: FS.sm } }, "Add Tuesday and Thursday separately, each repeating weekly. Set to 1 week for a one-off."),
+        React.createElement("div", { style: { display: "flex", gap: 10, alignItems: "center" } }, React.createElement("button", { disabled: busy, onClick: addSess, style: trGoS() }, "Add"), msg && React.createElement("span", { style: { color: C.greenB, fontWeight: 700 } }, msg))));
+      var list2 = ss.slice().sort(function(a, b) { return new Date(a.starts_at) - new Date(b.starts_at); }).filter(function(s) { return trEndOf(s).getTime() > Date.now() - 14 * 864e5; });
+      body.push(React.createElement("div", { key: "l", "data-tr-list": "1", style: Object.assign({}, trCardS(), { padding: "4px 14px" }) }, list2.length ? list2.map(function(s) {
+        var past = trEndOf(s).getTime() <= Date.now();
+        return React.createElement("div", { key: s.id, style: { display: "flex", gap: 10, alignItems: "center", padding: "10px 0", borderTop: "1px solid " + C.border, flexWrap: "wrap" } },
+          React.createElement("div", { style: { flex: "1 1 200px", minWidth: 0 } }, React.createElement("div", { style: { fontWeight: 700, textDecoration: s.cancelled ? "line-through" : "none", color: past ? C.slate : C.white } }, trWhen(s.starts_at)), React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, (s.venue || "No venue") + " \u00b7 " + s.minutes + " min" + ((s.plan || []).length ? " \u00b7 plan ready" : ""))),
+          s.cancelled ? trPill("Cancelled", C.red) : past ? trPill("Done", C.slateD) : null,
+          !past && React.createElement("button", { onClick: function() { db.from("training_sessions").update({ cancelled: !s.cancelled }).eq("id", s.id).then(function(r) { if (r.error) { setErr(r.error.message); return; } setSs(ss.map(function(x) { return x.id === s.id ? Object.assign({}, x, { cancelled: !s.cancelled }) : x; })); }); }, style: Object.assign({}, trBtn(false), { minHeight: 36, fontSize: FS.sm }) }, s.cancelled ? "Restore" : "Cancel"),
+          !past && React.createElement("button", { onClick: function() { setSel(s.id); setEdit(null); setTab("plan"); }, style: Object.assign({}, trBtn(false), { minHeight: 36, fontSize: FS.sm }) }, "Plan"));
+      }) : React.createElement("div", { style: { padding: "12px 0", color: C.slate } }, "No sessions in the next while. Add some above.")));
+    }
+    return trPage("Training", club.name + " \u00b7 management", back, React.createElement("div", { style: W }, body));
+  }
+  // Management links a login to a squad name.
+  function TrLinkPick({ club, member, taken, onDone }) {
+    const [sq, setSq] = useState(null);
+    useEffect(function() { db.from("players").select("id,name").eq("club_id", club.id).then(function(r) { setSq((r.data || []).slice().sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })); }); }, [club.id]);
+    if (!sq) return null;
+    return React.createElement("select", { defaultValue: "", "aria-label": "Squad name", onChange: function(e) { var v = e.target.value; if (!v) return; db.from("player_logins").upsert({ user_id: member.user_id, club_id: club.id, player_id: v }).then(function() { onDone(); }); }, style: Object.assign({}, trInS(), { width: "auto" }) },
+      [React.createElement("option", { key: "", value: "" }, "Pick their name\u2026")].concat(sq.filter(function(p) { return taken.indexOf(p.id) < 0; }).map(function(p) { return React.createElement("option", { key: p.id, value: p.id }, p.name); })));
   }
   function HomeShell(pr) {
     var club = pr.club, isPlayer = pr.isPlayer, st = useHomeStats(club);
@@ -2294,7 +2618,7 @@
             React.createElement("span", { style: { width: on ? 24 : 9, height: 9, borderRadius: 5, background: on ? C.acc : C.borderB, transition: "width .2s" } }));
         }), React.createElement("span", { className: "rsa-hs", style: { marginLeft: "auto", fontSize: FS.sm, color: C.slateD } }, Date.now() < hold ? "paused" : "tap a dot to stop on it"))));
   }
-  function Home({ club, onSignOut, onImport, onGameFilm, onLineups, onStats, lastMatch, onLastMatch, onNewMatch, onVideoHub, onTemplate, onLive, onTactic, onHelp, onSquad, onLivePad, onResume, resumeMatch, matchCount, role, onPitchMap, onOpposition, onClub }) {
+  function Home({ club, onSignOut, onImport, onGameFilm, onLineups, onStats, lastMatch, onLastMatch, onNewMatch, onVideoHub, onTemplate, onLive, onTactic, onHelp, onSquad, onLivePad, onResume, resumeMatch, matchCount, role, onPitchMap, onOpposition, onClub, onTraining }) {
     const [hact, setHact] = useState(null);
     // An iPad (either way up) or a computer gets the sidebar home (HomeShell); a phone keeps the
     // tiles, held sideways too (wide but short).
@@ -2403,7 +2727,7 @@
     }
     if (wideHome) return React.createElement(HomeShell, { club: club, isPlayer: isPlayer, sportLabel: sport ? sport.label : club.sport, crestSheet: crestSheet(), openCrest: function() { setCrestErr(""); setKitDraft(null); setSheetTab("crest"); setCrestOpen(true); },
       usage: usage, matchCount: matchCount, lastMatch: lastMatch, onLastMatch: onLastMatch, resumeMatch: resumeMatch, onResume: onResume, onStats: onStats, onGameFilm: onGameFilm, onVideoHub: onVideoHub,
-      onNewMatch: onNewMatch, onLivePad: onLivePad, onPitchMap: onPitchMap, onOpposition: onOpposition, onLineups: onLineups, onImport: onImport, onSquad: onSquad, onLive: onLive, onTactic: onTactic, onTemplate: onTemplate, onHelp: onHelp, onSignOut: onSignOut });
+      onNewMatch: onNewMatch, onLivePad: onLivePad, onPitchMap: onPitchMap, onOpposition: onOpposition, onLineups: onLineups, onImport: onImport, onSquad: onSquad, onLive: onLive, onTactic: onTactic, onTemplate: onTemplate, onHelp: onHelp, onSignOut: onSignOut, onTraining: onTraining });
     return React.createElement("div", { className: "rs-wide rsa-fb", style: { minHeight: "100dvh", background: C.bg, color: C.white, padding: "20px 18px" } },
       React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, marginBottom: 22 } },
         React.createElement("img", { src: LOGO, alt: "", width: 30, height: 30 }),
@@ -2438,6 +2762,8 @@
       })(),
       // On a wide screen (iPad landscape, desktop) the tiles sit two to a row under each section label; on a phone they stack.
       React.createElement("div", { className: "rsa-home-grid" },
+      onTraining && Label("TRAINING"),
+      onTraining && Row(onTraining, "\u25F7", C.gold, "Training", isPlayer ? "The session plan \u00b7 check in afterwards" : "Plans, check-ins, knocks and feedback", null, 17),
       // Video first after the dashboard: clips and playlists are what academy coaches use most.
       Label("VIDEO"),
       Row(onGameFilm, "\u25B6\uFE0E", C.greenB, "Game film", isPlayer ? "Watch your games \xB7 your clips & playlists" : "Watch games \xB7 clips & playlists for the squad", C.greenB, 13),
@@ -15149,7 +15475,8 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     var navGo = { onHome: () => setPhase("home"), onSignOut: () => { try { activeClear(); } catch (e) {} db.auth.signOut(); }, onImport: () => setPhase("import"), onGameFilm: () => { setFocusMatch(null); setPhase("gamefilm"); },
       onLineups: () => setPhase("lineups"), onStats: () => { setStatsOpen(null); setStatsView(null); setPhase("stats"); }, onNewMatch: () => setPhase("newmatch"), onVideoHub: () => setPhase("videohub"),
       onTemplate: () => { setTplMatch(null); setPhase("template"); }, onLive: () => setPhase("live"), onLivePad: () => setPhase("livepad"), onTactic: () => setPhase("tactic"), onHelp: () => setPhase("help"),
-      onSquad: () => setPhase("squad"), onPitchMap: () => { setFocusMatch(null); setPhase("pitchmap"); }, onOpposition: () => setPhase("opposition") };
+      onSquad: () => setPhase("squad"), onPitchMap: () => { setFocusMatch(null); setPhase("pitchmap"); }, onOpposition: () => setPhase("opposition"),
+      onTraining: club && club.training ? () => setPhase("training") : undefined };
     function withNav(label, el, compact) { return navBig && club ? React.createElement(NavFrame, { go: navGo, active: label, isPlayer: role === "player", compact: !!compact }, el) : el; }
     var liveParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("live") : null;
     if (liveParam) return /* @__PURE__ */ React.createElement(PublicLiveMirror, { clubId: liveParam });
@@ -15238,6 +15565,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     if (phase === "tactic") return withNav("Tactical pad", React.createElement(TacticalPad, { club, role, back: () => setPhase("home") }));
     if (phase === "help") return withNav("Help & support", React.createElement(HelpCenter, { club, session, back: () => setPhase("home") }));
     if (phase === "squad") return withNav("Squad", React.createElement(SquadScreen, { club, back: () => setPhase("home") }));
+    if (phase === "training" && club) return withNav("Training", React.createElement(role === "player" ? TrainingPlayer : TrainingAdmin, { club, back: () => setPhase("home") }));
     if (phase === "video") return /* @__PURE__ */ React.createElement(VideoTagger, { club, session, match: tagMatch, back: () => {
       loadCount(club.id);
       setPhase("home");

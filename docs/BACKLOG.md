@@ -221,6 +221,27 @@ columns. Wide screens now go up to 1200px.
 **Still to look at:** the opposition team page, match lists, Game film list, the video
 tagger in landscape, and button sizes in the live tagger on a big screen.
 
+## Done 2026-12-15
+
+**Training (Bray Emmets senior football only for now).** Switched on per team with the new
+`clubs.training` flag. Migration `supabase/migrations/20261215_training.sql`.
+- Players: Training on Home (and in the sidebar on an iPad). The first visit asks "Which player
+  are you?" to link the login to a squad name (`player_logins`). Tabs: the next session with its
+  focus and plan blocks (only when management share the plan), a check-in for the last session
+  (trained fully; held back by a knock; came but could not train; did not make it, with where it
+  is or why, and a note; a concussion warning), session feedback (stars and a comment, sent
+  without the name by default), and My season.
+- Management: Check-ins for each finished session (counts, every player, correct an entry, copy
+  a WhatsApp reminder), Session plan (focus, blocks from a drill library or your own, minutes,
+  show to players), Knocks (from the latest check-in, Mark fit), Attendance (held back counts as
+  trained, most common reason missed, link logins to squad names), Feedback (average and
+  comments, names only where given), Sessions (add once or every week for up to 26 weeks,
+  cancel, plan).
+- Privacy: players read only their own entries (`training_me`); management read through
+  `training_admin`, which leaves out names on feedback sent without one. Session rows are not
+  readable by players directly, so a hidden plan stays hidden.
+- Test: `tools/e2e/test_training.js`.
+
 ## Done 2026-11-13
 
 **Opposition: Their style.** A new card on each opposition page, from every tagged game against
