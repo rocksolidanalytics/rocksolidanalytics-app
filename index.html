@@ -863,7 +863,8 @@
         if (r.data && r.data.error) throw new Error(r.data.error);
         const c = await db.from("clubs").select("*").eq("id", r.data.club_id).maybeSingle();
         if (!c.data) throw new Error("Joined, but couldn't load the club \u2014 try signing in again.");
-        onDone(c.data, "player");
+        // A management code joins as an analyst; join_club says which role the account now has.
+        onDone(c.data, r.data.role === "analyst" || r.data.role === "owner" ? r.data.role : "player");
         return;
       } catch (ex) {
         setJoinErr(ex.message || "Couldn't join.");
