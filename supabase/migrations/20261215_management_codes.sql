@@ -19,16 +19,17 @@ language plpgsql
 security definer
 set search_path to 'public'
 as $function$
-declare c record; demo_id uuid := 'dddddddd-0000-4000-a000-000000000001'; mc record; mgmt boolean := false;
+declare c record; demo_id uuid := 'dddddddd-0000-4000-a000-000000000001'; mc record; mgmt boolean := false; k text := upper(trim(join_club.code));
 begin
-  select id, name, join_code into c from clubs where upper(join_code) = upper(trim(code)) limit 1;
+  -- The parameter is named code, like club_mgmt_codes.code, so it is read once into k and every column is qualified.
+  select cl.id, cl.name, cl.join_code into c from clubs cl where upper(cl.join_code) = k limit 1;
   if c.id is null then
-    select m.club_id, m.valid_until into mc from club_mgmt_codes m where upper(m.code) = upper(trim(code)) limit 1;
+    select m.club_id, m.valid_until into mc from club_mgmt_codes m where upper(m.code) = k limit 1;
     if mc.club_id is not null then
       if mc.valid_until is not null and current_date > mc.valid_until then
         return json_build_object('error', 'That management code has expired. Ask the club for a new one.');
       end if;
-      select id, name, join_code into c from clubs where id = mc.club_id;
+      select cl.id, cl.name, cl.join_code into c from clubs cl where cl.id = mc.club_id;
       mgmt := true;
     end if;
   end if;
