@@ -5756,6 +5756,21 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     const [tool, setTool] = useState("move");
     const [draft, setDraft] = useState(null);
     const drawRef = useRef(null);
+    // Player names on our jerseys: token id to squad player id. Saved with a play; on the open
+    // pad they are kept on this device only.
+    const [names, setNames] = useState(function() { try { return JSON.parse(localStorage.getItem("rsa_tac_names_" + club.id) || "{}") || {}; } catch (e) { return {}; } });
+    const [namesOpen, setNamesOpen] = useState(false);
+    const [squad, setSquad] = useState([]);
+    useEffect(function() {
+      db.from("players").select("id,name,helmet,preferred_slot").eq("club_id", club.id).then(function(r) { setSquad((r && r.data || []).slice().sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); })); }, function() {});
+    }, [club.id]);
+    function tacSetNames(nx) {
+      setNames(nx);
+      if (play) { if (canEdit) setDirty(true); }
+      else { try { localStorage.setItem("rsa_tac_names_" + club.id, JSON.stringify(nx)); } catch (e) {} }
+    }
+    var tacStick = _isStickSport();
+    function tacWho(tokId) { var pid = names[tokId]; if (!pid) return null; return squad.filter(function(p) { return p.id === pid; })[0] || (play && play.names && play.names[tokId] && play.names[tokId].n ? { id: pid, name: play.names[tokId].n, helmet: play.names[tokId].h } : null); }
     // The club kit colour made readable on the pitch, as in the taggers, against a plain blue
     // opposition; the same clash check falls back to green and blue when the two are too close.
     var padCols = kitCols(clubKit(club), { p: "plain", a: C.blue, b: C.blue });
@@ -5881,6 +5896,8 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       setShow(c.show || { 0: true, 1: true });
       setStep(0);
       setTokens(tacApply(tacticFormation(), c.steps[0]));
+      var pn = {}; Object.keys(c.names || {}).forEach(function(k) { if (c.names[k] && c.names[k].id) pn[k] = c.names[k].id; });
+      setNames(pn);
       setTool("move");
       setDirty(false);
       setNaming(null);
@@ -5898,6 +5915,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       setMsg("");
       setShow({ 0: true, 1: true });
       setTokens(tacticFormation());
+      try { setNames(JSON.parse(localStorage.getItem("rsa_tac_names_" + club.id) || "{}") || {}); } catch (e) { setNames({}); }
     }
     function closePlay() {
       if (dirty && !window.confirm("Discard the changes to this play?")) return;
@@ -5907,7 +5925,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       setTool("move");
       setDirty(false);
       setNaming(null);
-      setMsg("");
+      setMsg("");      try { setNames(JSON.parse(localStorage.getItem("rsa_tac_names_" + club.id) || "{}") || {}); } catch (e) { setNames({}); }
     }
     // The first step is the shape on the pitch now; the new step starts as a copy to move from.
     function addStep() {
@@ -5948,7 +5966,8 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     function doSave(name) {
       name = String(name || "").trim();
       if (!name) return;
-      var p = Object.assign({}, play, { name: name, show: show, id: play.id || "p" + Date.now().toString(36), at: new Date().toISOString().slice(0, 10) });
+      var nm = {}; Object.keys(names).forEach(function(k) { var w = tacWho(k); if (w) nm[k] = { id: w.id, n: w.name, h: w.helmet || null }; });
+      var p = Object.assign({}, play, { name: name, show: show, names: nm, id: play.id || "p" + Date.now().toString(36), at: new Date().toISOString().slice(0, 10) });
       setBusy(true);
       setMsg("");
       savePlays(function(list) { return list.filter(function(x) { return x.id !== p.id; }).concat([p]); }).then(function() {
@@ -6030,9 +6049,18 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
           }, style: { cursor: "grab" } }, /* @__PURE__ */ React.createElement("ellipse", { cx: t.x, cy: t.y + 5.6, rx: "5", ry: "1.6", fill: C.black, opacity: "0.28" }), /* @__PURE__ */ React.createElement("circle", { cx: t.x, cy: t.y, r: "6", fill: C.white, stroke: C.bg, strokeWidth: "1" }), /* @__PURE__ */ React.createElement("circle", { cx: t.x - 1.7, cy: t.y - 1.9, r: "1.9", fill: C.white, opacity: "0.95" }), /* @__PURE__ */ React.createElement("path", { d: "M " + (t.x - 4.3) + " " + (t.y + 0.8) + " Q " + t.x + " " + (t.y - 3.4) + " " + (t.x + 4.3) + " " + (t.y + 0.8), stroke: C.slate, strokeWidth: "0.7", fill: "none" }));
         }
         var col = t.team === 0 ? brayCol : oppCol;
-        return /* @__PURE__ */ React.createElement("g", { key: t.id, onPointerDown: function(e) {
+        var who = t.team === 0 ? tacWho(t.id) : null, hp = who && tacStick ? helmetParts(who.helmet) : [];
+        var sur = who ? String(who.name).trim().split(/\s+/).pop() : "";
+        return /* @__PURE__ */ React.createElement("g", { key: t.id, "data-tac-name": who ? who.name : undefined, onPointerDown: function(e) {
           down(t.id, e);
-        }, style: { cursor: "grab" } }, /* @__PURE__ */ React.createElement("circle", { cx: t.x, cy: t.y, r: "9.5", fill: col, stroke: C.bg, strokeWidth: "1.6" }), /* @__PURE__ */ React.createElement("text", { x: t.x, y: t.y + 3.4, textAnchor: "middle", fontSize: "9.5", fontWeight: "800", fill: C.white, style: { pointerEvents: "none", userSelect: "none" } }, t.num));
+        }, style: { cursor: "grab" } }, /* @__PURE__ */ React.createElement("circle", { cx: t.x, cy: t.y, r: "9.5", fill: col, stroke: C.bg, strokeWidth: "1.6" }),
+          // Helmet colour as a small dot on the shoulder of the jersey; a two-colour helmet is split in half.
+          hp.length ? React.createElement("g", { "data-tac-helmet": hp.map(function(x) { return x[0]; }).join("+"), style: { pointerEvents: "none" } },
+            React.createElement("circle", { cx: t.x + 7.4, cy: t.y - 7.4, r: 4, fill: hp[0][2], stroke: C.white, strokeWidth: 1.1 }),
+            hp[1] ? React.createElement("path", { d: "M " + (t.x + 7.4) + " " + (t.y - 11.4) + " A 4 4 0 0 1 " + (t.x + 7.4) + " " + (t.y - 3.4) + " Z", fill: hp[1][2] }) : null,
+            hp[1] ? React.createElement("circle", { cx: t.x + 7.4, cy: t.y - 7.4, r: 4, fill: "none", stroke: C.white, strokeWidth: 1.1 }) : null) : null,
+          /* @__PURE__ */ React.createElement("text", { x: t.x, y: t.y + 3.4, textAnchor: "middle", fontSize: "9.5", fontWeight: "800", fill: C.white, style: { pointerEvents: "none", userSelect: "none" } }, t.num),
+          sur ? React.createElement("text", { x: t.x, y: t.y + 17, textAnchor: "middle", fontSize: "6.6", fontWeight: "800", fill: C.white, stroke: "rgba(0,0,0,0.75)", strokeWidth: 2, paintOrder: "stroke", style: { pointerEvents: "none", userSelect: "none" } }, sur.length > 11 ? sur.slice(0, 10) + "\u2026" : sur) : null);
       }))
     )),
     play && React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "0 14px 8px" } },
@@ -6047,6 +6075,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       chip("◯ Zone", function() { setTool("zone"); }, { k: "tzone", on: tool === "zone", dis: playing }),
       chip("↶ Undo mark", undoMark, { k: "tundo", dis: playing || !curMarks.length })),
     canEdit && !naming && React.createElement("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "center", padding: "0 14px 8px" } },
+      chip("\ud83d\udc64 Names", function() { setNamesOpen(!namesOpen); }, { k: "tnames", on: namesOpen, dis: playing }),
       chip("+ Step", addStep, { dis: playing || busy }),
       play && nSteps > 1 && chip("Delete step", delStep, { dis: playing || busy }),
       play && chip("Save", function() { if (play.name) doSave(play.name); else setNaming(""); }, { on: dirty, dis: busy || !dirty }),
@@ -6058,6 +6087,26 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       React.createElement("input", { autoFocus: true, value: naming, onChange: function(e) { setNaming(e.target.value); }, onKeyDown: function(e) { if (e.key === "Enter") doSave(naming); }, placeholder: "Name, e.g. Kickout – long left", className: "rsa-field", style: { flex: 1, minWidth: 0, minHeight: 44, padding: "0 12px", borderRadius: RAD.md, background: C.field, border: "1px solid " + C.border, color: C.white, fontSize: FS.md, outline: "none" } }),
       chip("Save", function() { doSave(naming); }, { k: "nsave", fill: true, dis: busy || !String(naming).trim() }),
       chip("Cancel", function() { setNaming(null); }, { k: "ncancel" })),
+    canEdit && namesOpen && React.createElement("div", { "data-tac-names": "1", style: { margin: "0 auto 10px", padding: 12, borderRadius: RAD.lg, background: C.bgCard, border: "1px solid " + C.border, display: "flex", flexDirection: "column", gap: 8, maxWidth: 448, width: "calc(100% - 28px)", boxSizing: "border-box" } },
+      React.createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" } },
+        React.createElement("div", { style: { fontSize: FS.xs, letterSpacing: 1.5, color: C.slateD, fontFamily: MONO, fontWeight: 700 } }, "WHO IS WHERE"),
+        React.createElement("div", { style: { display: "flex", gap: 6 } },
+          chip("Fill from preferred positions", function() {
+            var nx = {}, used = {};
+            tokens.forEach(function(t) { if (t.team !== 0) return; var p = squad.filter(function(q) { return +q.preferred_slot === t.num && !used[q.id]; })[0]; if (p) { nx[t.id] = p.id; used[p.id] = 1; } });
+            tacSetNames(nx);
+          }, { k: "nfill", dis: !squad.some(function(q) { return q.preferred_slot; }) }),
+          chip("Clear", function() { tacSetNames({}); }, { k: "nclear", dis: !Object.keys(names).length }))),
+      !squad.length ? React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, "Add players under Squad first.") :
+      React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 6 } }, tokens.filter(function(t) { return t.team === 0; }).sort(function(a, b) { return a.num - b.num; }).map(function(t) {
+        var taken = {}; Object.keys(names).forEach(function(k) { if (+k !== t.id) taken[names[k]] = 1; });
+        return React.createElement("label", { key: t.id, style: { display: "flex", alignItems: "center", gap: 8 } },
+          React.createElement("span", { style: { width: 26, height: 26, borderRadius: "50%", background: brayCol, color: C.white, fontSize: FS.sm, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 } }, t.num),
+          React.createElement("select", { value: names[t.id] || "", "aria-label": "Player for number " + t.num, onChange: function(e) { var nx = Object.assign({}, names); if (e.target.value) nx[t.id] = e.target.value; else delete nx[t.id]; tacSetNames(nx); },
+              style: { flex: 1, minWidth: 0, minHeight: 36, padding: "0 8px", borderRadius: RAD.md, background: C.field, border: "1px solid " + C.border, color: C.white, fontSize: FS.sm } },
+            [React.createElement("option", { key: "", value: "" }, "\u2014")].concat(squad.filter(function(q) { return !taken[q.id]; }).map(function(q) { return React.createElement("option", { key: q.id, value: q.id }, q.name); }))));
+      })),
+      tacStick && React.createElement("div", { style: { fontSize: FS.xs, color: C.slateD } }, "Helmet colours come from each player in Squad.")),
     msg && React.createElement("div", { style: { textAlign: "center", fontSize: FS.sm, color: /^Could/.test(msg) ? C.red : C.greenB, padding: "0 18px 8px" } }, msg),
     /* @__PURE__ */ React.createElement("div", { style: { textAlign: "center", fontSize: FS.sm, color: C.slateD, padding: "0 18px 18px" } }, hint)));
   }

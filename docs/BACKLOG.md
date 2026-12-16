@@ -221,6 +221,18 @@ columns. Wide screens now go up to 1200px.
 **Still to look at:** the opposition team page, match lists, Game film list, the video
 tagger in landscape, and button sizes in the live tagger on a big screen.
 
+## Done 2026-12-16
+
+**Tactical pad: player names and helmet colours.** A Names button (coaches and analysts) opens
+"Who is where": pick a squad player for each of our 15 jerseys, or fill them from preferred
+positions. Surnames show under the jerseys; in hurling and camogie the helmet colour from Squad
+shows as a dot on the jersey (split in half for two colours, white outline so dark colours show).
+Names are saved with a set play (name and helmet kept with it); on the open pad they stay on the
+device. Test: `tools/e2e/test_tac_names.js`.
+
+**Joining with a management code** (`club_mgmt_codes`, kept out of the repository) makes the
+account an analyst; the app now takes the role join_club returns. Test: `tools/e2e/test_join_role.js`.
+
 ## Done 2026-12-15
 
 **Training (Bray Emmets senior football only for now).** Switched on per team with the new
