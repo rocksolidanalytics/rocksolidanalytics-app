@@ -114,6 +114,23 @@
   .rsa-slide{animation:rsaFade .6s ease-out}
   @keyframes rsaFade{from{opacity:0}to{opacity:1}}
   @media (prefers-reduced-motion: reduce){.rsa-slide{animation:none}}
+  /* Dashboard motion: when a tab opens, its sections rise in one after another, charts wipe in
+     from the left, bars grow, the donut sweeps round and numbers count up (RsaCount). Only on
+     opening, never on a refresh, and never for anyone whose phone asks for reduced motion. */
+  @keyframes rsaUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  @keyframes rsaWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+  @keyframes rsaGrow{from{transform:scaleX(0)}to{transform:none}}
+  @keyframes rsaSweep{from{opacity:0;transform:rotate(-120deg)}to{opacity:1;transform:none}}
+  .rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *{animation:rsaUp .5s cubic-bezier(.2,.7,.2,1) both}
+  .rsa-dash > .rsa-sec ~ .rsa-sec, .rsa-dash [data-fm="panel"] > :nth-child(2), .rsa-dash .rsa-ovgrid > :nth-child(2){animation-delay:.07s}
+  .rsa-dash > .rsa-sec ~ .rsa-sec ~ .rsa-sec, .rsa-dash [data-fm="panel"] > :nth-child(3), .rsa-dash .rsa-ovgrid > :nth-child(3){animation-delay:.14s}
+  .rsa-dash > .rsa-sec ~ .rsa-sec ~ .rsa-sec ~ .rsa-sec, .rsa-dash [data-fm="panel"] > :nth-child(n+4), .rsa-dash .rsa-ovgrid > :nth-child(n+4){animation-delay:.21s}
+  .rsa-dash > .rsa-sec ~ .rsa-sec ~ .rsa-sec ~ .rsa-sec ~ .rsa-sec{animation-delay:.28s}
+  .rsa-wipe{animation:rsaWipe .9s cubic-bezier(.45,0,.2,1) .15s both}
+  .rsa-grow, .rsa-grow-r{animation:rsaGrow .8s cubic-bezier(.2,.7,.2,1) .2s both;transform-origin:left center}
+  .rsa-grow-r{transform-origin:right center}
+  .rsa-sweep{animation:rsaSweep .9s cubic-bezier(.2,.7,.2,1) .15s both;transform-box:fill-box;transform-origin:center}
+  @media (prefers-reduced-motion: reduce){.rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *, .rsa-wipe, .rsa-grow, .rsa-grow-r, .rsa-sweep{animation:none}}
   /* Tactical pad in landscape: pitch on the left at full height, plays and controls on the right. */
   @media (min-width: 1000px) and (orientation: landscape){
     .rsa-tac { display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 8px; align-items: start; }
@@ -5377,8 +5394,8 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
         num(r.o, r.oe, "opp", oppCol, true)),
       React.createElement("div", { style: { display: "flex", gap: 2, height: main ? 12 : 6 } },
         !t ? React.createElement("div", { style: { flex: 1, background: C.border, borderRadius: RAD.sm } }) : null,
-        t && r.u > 0 ? React.createElement("div", { style: { width: pu.toFixed(1) + "%", background: usCol, borderRadius: RAD.sm, boxShadow: inkRing(usCol) } }) : null,
-        t && r.o > 0 ? React.createElement("div", { style: { width: (100 - pu).toFixed(1) + "%", background: oppCol, borderRadius: RAD.sm, boxShadow: inkRing(oppCol) } }) : null));
+        t && r.u > 0 ? React.createElement("div", { className: "rsa-grow-r", style: { width: pu.toFixed(1) + "%", background: usCol, borderRadius: RAD.sm, boxShadow: inkRing(usCol) } }) : null,
+        t && r.o > 0 ? React.createElement("div", { className: "rsa-grow", style: { width: (100 - pu).toFixed(1) + "%", background: oppCol, borderRadius: RAD.sm, boxShadow: inkRing(oppCol) } }) : null));
   }
   function H2HGroup({ grp, usCol, oppCol, onPick }) {
     return React.createElement("div", { className: "rsa-sec", style: { padding: "14px 16px", borderRadius: RAD.lg, background: C.bgCard, boxShadow: "0 2px 8px " + C.black + ALPHA.mid } },
@@ -11301,7 +11318,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       React.createElement("div", { style: { maxWidth: 680, margin: "0 auto" } },
       React.createElement("div", { style: { textAlign: "center", fontSize: FS.lg, fontWeight: 800, color: C.white } }, "Momentum"),
       React.createElement("div", { style: { position: "relative" } },
-        React.createElement("svg", { viewBox: "0 0 " + W + " " + H, width: "100%", style: { display: "block", touchAction: "pan-y" }, role: "img", "aria-label": "Momentum chart: " + usN + " above the line, " + opN + " below",
+        React.createElement("svg", { className: "rsa-wipe", viewBox: "0 0 " + W + " " + H, width: "100%", style: { display: "block", touchAction: "pan-y" }, role: "img", "aria-label": "Momentum chart: " + usN + " above the line, " + opN + " below",
             onPointerMove: momMove, onPointerDown: momMove, onPointerLeave: function() { setHov(null); } },
           React.createElement("defs", null,
             React.createElement("clipPath", { id: cid + "u" }, React.createElement("rect", { x: 0, y: 0, width: W, height: mid })),
@@ -11414,7 +11431,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
         React.createElement("div", { style: { textAlign: "center", fontSize: FS.sm, color: C.slate, marginTop: 2 } },
           hv ? Math.floor(hv.secs / 60) + "' \u00b7 chance of winning " : (match.status === "final" ? "Chance of winning through the game" : "Chance of winning now "),
           (hv || match.status !== "final") && React.createElement("b", { style: { color: wpCol(hv ? hv.wp : lastWp) } }, (hv ? hv.wp : lastWp) + "%")),
-        React.createElement("svg", { viewBox: "0 0 " + W + " " + H, width: "100%", style: { display: "block", touchAction: "pan-y" }, role: "img", "aria-label": "Match pulse: " + usN + " events above the line, " + opN + " below, with the chance of winning",
+        React.createElement("svg", { className: "rsa-wipe", viewBox: "0 0 " + W + " " + H, width: "100%", style: { display: "block", touchAction: "pan-y" }, role: "img", "aria-label": "Match pulse: " + usN + " events above the line, " + opN + " below, with the chance of winning",
             onPointerMove: pulseMove, onPointerDown: pulseMove, onPointerLeave: function() { setHov(null); } }, kids),
         React.createElement("div", { style: { display: "flex", justifyContent: "center", flexWrap: "wrap", gap: "4px 14px", marginTop: 4, fontSize: FS.sm, color: C.slate } },
           React.createElement("span", null, sw(C.us, false, C.usRing), usN),
@@ -12802,7 +12819,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       var label = row[0], key = row[1], col = row[2];
       var b = d.bands[shotTeam][key];
       var pct = b.n ? Math.round(100 * b.s / b.n) : 0;
-      return /* @__PURE__ */ React.createElement("div", { key, style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: FS.sm, marginBottom: 4 } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.slate } }, label), /* @__PURE__ */ React.createElement("span", { style: { fontFamily: MONO } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.white, fontWeight: 700 } }, pct, "%"), " ", /* @__PURE__ */ React.createElement("span", { style: { color: C.slateD } }, "  ", b.s, "/", b.n))), /* @__PURE__ */ React.createElement("div", { style: { height: 8, background: C.field, borderRadius: RAD.sm, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("div", { style: { height: "100%", width: pct + "%", background: col, borderRadius: RAD.sm } })));
+      return /* @__PURE__ */ React.createElement("div", { key, style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: FS.sm, marginBottom: 4 } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.slate } }, label), /* @__PURE__ */ React.createElement("span", { style: { fontFamily: MONO } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.white, fontWeight: 700 } }, pct, "%"), " ", /* @__PURE__ */ React.createElement("span", { style: { color: C.slateD } }, "  ", b.s, "/", b.n))), /* @__PURE__ */ React.createElement("div", { style: { height: 8, background: C.field, borderRadius: RAD.sm, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("div", { className: "rsa-grow", style: { height: "100%", width: pct + "%", background: col, borderRadius: RAD.sm } })));
     }), /* @__PURE__ */ React.createElement("div", { style: { fontSize: FS.sm, color: C.slateD, fontFamily: MONO, marginTop: 2 } }, "scored / shots, by distance from goal"))),
     dtab === "defence" && (d._events || []).some(function(e) { return synOf(e).g === "Cards"; }) && React.createElement(Section, { title: "DISCIPLINE \u00b7 CARDS" }, React.createElement(CardsView, { evs: d._events, matches: d.matches, isMatch: scope === "match", usName: club.name || "Us", oppName: ON })),
     dtab === "other" && React.createElement(Section, { title: "OTHER EVENTS" }, React.createElement(OtherEventsView, { evs: d._events, matches: d.matches, isMatch: scope === "match", usName: club.name || "Us" }), React.createElement("div", { style: { fontSize: FS.xs, color: C.slateD, fontFamily: MONO, marginTop: 4, lineHeight: 1.5 } }, "EVENTS WITH NO VIEW OF THEIR OWN \u00b7 SAME NAMES GROUPED TOGETHER \u00b7 GREEN BAR AND FIRST NUMBER ARE YOURS")),
@@ -13600,9 +13617,9 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       React.createElement("div", { style: { display: "flex", flexDirection: "column", alignItems: "center", marginTop: 8 } },
         React.createElement("svg", { width: 140, height: 140, viewBox: "0 0 140 140", role: "img", "aria-label": "Possession lost " + d.us },
           React.createElement("circle", { cx: 70, cy: 70, r: R, fill: "none", stroke: C.border, strokeWidth: SW }),
-          arcs.map(function(a) {
+          React.createElement("g", { className: "rsa-sweep" }, arcs.map(function(a) {
             return React.createElement("circle", { key: a.s.label, cx: 70, cy: 70, r: R, fill: "none", stroke: _kcSegCol(a.s.label), strokeWidth: SW, strokeDasharray: a.len + " " + (CIRC - a.len), strokeDashoffset: -a.off, transform: "rotate(-90 70 70)" });
-          }),
+          })),
           React.createElement("text", { x: 70, y: 72, textAnchor: "middle", dominantBaseline: "middle", fill: C.us, stroke: C.usSvg, strokeWidth: 2, paintOrder: "stroke", fontFamily: MONO, fontSize: 30, fontWeight: 800 }, d.us)),
         React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 14px", width: "100%", marginTop: 12 } },
           d.segs.map(function(s) {
@@ -14197,8 +14214,8 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
             [["us", kc.score.us], null, ["opp", kc.score.opp]].map(function(x, k) {
               if (!x) return React.createElement("div", { key: "d", style: { fontSize: 26, fontWeight: 800, color: C.slateD, lineHeight: "36px" } }, "\u2013");
               return React.createElement("div", { key: x[0], style: { textAlign: "center" } },
-                React.createElement("div", { style: { fontSize: 30, fontWeight: 800, letterSpacing: -0.5, lineHeight: "36px", whiteSpace: "nowrap" } }, gp(x[1])),
-                React.createElement("div", { style: { fontSize: FS.sm, color: C.slateD, marginTop: 2 } }, "(" + tot(x[1]) + ")"));
+                React.createElement("div", { style: { fontSize: 30, fontWeight: 800, letterSpacing: -0.5, lineHeight: "36px", whiteSpace: "nowrap" } }, React.createElement(RsaCount, { text: gp(x[1]) })),
+                React.createElement("div", { style: { fontSize: FS.sm, color: C.slateD, marginTop: 2 } }, React.createElement(RsaCount, { text: "(" + tot(x[1]) + ")" })));
             })),
           React.createElement("div", { style: { fontSize: FS.sm, color: C.slate, marginTop: 6 } }, status)),
         teamCol("opp")),
@@ -14208,7 +14225,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     if (kc.donut.tagged) rows.push({ key: "lost", label: _KC_NAME.lost, u: String(kc.donut.us), o: String(kc.donut.opp), sub: "" });
     var pill = function(v, side, lead) {
       var on = lead === side, col = side === "us" ? C.us : C.them;
-      return React.createElement("span", { "data-lead": on ? side : undefined, style: { minWidth: 48, padding: "5px 10px", borderRadius: RAD.pill, textAlign: "center", fontFamily: MONO, fontSize: FS.md, fontWeight: 800, background: on ? col : "transparent", boxShadow: on ? inkRing(col) : "none", color: on ? _kcInk(col) : v === "—" ? C.slateD : C.white } }, v);
+      return React.createElement("span", { "data-lead": on ? side : undefined, style: { minWidth: 48, padding: "5px 10px", borderRadius: RAD.pill, textAlign: "center", fontFamily: MONO, fontSize: FS.md, fontWeight: 800, background: on ? col : "transparent", boxShadow: on ? inkRing(col) : "none", color: on ? _kcInk(col) : v === "—" ? C.slateD : C.white } }, React.createElement(RsaCount, { text: v }));
     };
     var top = React.createElement("div", { "data-fm": "top", style: _KC_BOX },
       React.createElement("div", { style: { textAlign: "center", fontSize: FS.lg, fontWeight: 800, color: C.white, marginBottom: 6 } }, "Top stats"),
@@ -15036,6 +15053,26 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
             })) :
           React.createElement("button", { onClick: function() { setMergeOpen(true); }, style: { marginTop: 4, minHeight: 40, padding: "0 12px", borderRadius: RAD.md, border: "1px dashed " + C.borderB, background: "none", color: C.slate, fontWeight: 700, fontSize: FS.sm, cursor: "pointer" } }, "+ Merge another spelling into this team"),
           otherNames.length > 0 && React.createElement("div", { style: { fontSize: FS.xs, color: C.slateD, marginTop: 8 } }, "Original match names are never changed."))));
+  }
+  // A number (or text with numbers in it, such as 1-14 or 62%) that counts up from zero the first
+  // time it shows, then simply follows its value. The text is set directly so React and the
+  // count never fight over it.
+  function rsaMotionOk() { try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return true; } }
+  function RsaCount({ text }) {
+    const ref = useRef(null), first = useRef(true);
+    React.useLayoutEffect(function() {
+      var el = ref.current, str = String(text == null ? "" : text), raf = 0;
+      if (!el) return;
+      if (!first.current || !rsaMotionOk() || !/\d/.test(str)) { first.current = false; el.textContent = str; return; }
+      first.current = false;
+      var parts = str.split(/(\d+(?:\.\d+)?)/), t0 = null, dur = 700;
+      var at = function(k) { return parts.map(function(p, i) { if (i % 2 === 0) return p; var dec = (p.split(".")[1] || "").length, o = (parseFloat(p) * k).toFixed(dec); return !dec && p.length > 1 && p.charAt(0) === "0" ? o.padStart(p.length, "0") : o; }).join(""); };
+      el.textContent = at(0);
+      var frame = function(now) { if (t0 == null) t0 = now + 150; var k = Math.min(1, Math.max(0, (now - t0) / dur)); el.textContent = k >= 1 ? str : at(1 - Math.pow(1 - k, 3)); if (k < 1) raf = requestAnimationFrame(frame); };
+      raf = requestAnimationFrame(frame);
+      return function() { cancelAnimationFrame(raf); el.textContent = str; };
+    }, [text]);
+    return React.createElement("span", { ref: ref });
   }
   function Section({ title, children }) {
     return /* @__PURE__ */ React.createElement("div", { className: "rsa-sec", style: { marginBottom: 28 } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: FS.sm, letterSpacing: 1.5, color: C.slate, fontFamily: MONO, marginBottom: 12, fontWeight: 600 } }, title), children);

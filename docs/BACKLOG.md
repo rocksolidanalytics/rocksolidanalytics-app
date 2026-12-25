@@ -221,6 +221,16 @@ columns. Wide screens now go up to 1200px.
 **Still to look at:** the opposition team page, match lists, Game film list, the video
 tagger in landscape, and button sizes in the live tagger on a big screen.
 
+## Done 2026-12-25
+
+**Dashboard motion.** From the motion mock-up. When a dashboard tab opens, its sections rise in
+one after another; on a match overview the score, totals and top stats count up from zero
+(`RsaCount`, which then simply follows its value, so live refreshes never re-animate); the
+momentum and pulse charts wipe in from the left; head-to-head and shot efficiency bars grow;
+the possession-lost donut sweeps round. CSS in the `rsaUp`, `rsaWipe`, `rsaGrow`, `rsaSweep`
+keyframes. Off under prefers-reduced-motion; the taggers have none. Test:
+`tools/e2e/test_dash_motion.js` (lib.open now passes reducedMotion).
+
 ## Done 2026-12-16
 
 **Tactical pad: player names and helmet colours.** A Names button (coaches and analysts) opens
