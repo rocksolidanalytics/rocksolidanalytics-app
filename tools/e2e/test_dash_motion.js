@@ -31,6 +31,19 @@ module.exports = async function(t) {
     t.eq(rm + ': no page errors', r.errors, []);
     await r.browser.close();
   }
+  // Home: cards rise in the first time, then show at once when you come back to it.
+  {
+    const r = await L.open({ fixtures: L.fixtures(), w: 390, h: 844 }), p = r.page;
+    const homeAnim = () => p.evaluate(() => { const h = document.querySelector('.rsa-casc'); return h ? [h.getAttribute('data-anim'), getComputedStyle(h.children[1]).animationName] : null; });
+    t.eq('home: first visit rises in', await homeAnim(), ['1', 'rsaUp']);
+    await L.openLastMatch(p); await p.waitForSelector('[data-fm="score"]');
+    await p.evaluate(() => document.querySelector('#root button').click());
+    await L.wait(p, 700);
+    const back = await homeAnim();
+    t.eq('home: coming back shows it at once', back, ['0', 'none']);
+    t.eq('home: no page errors', r.errors, []);
+    await r.browser.close();
+  }
   // Animations switched off on the device: the first visit is still too.
   const r = await L.open({ fixtures: L.fixtures(), w: 390, h: 844 }), p = r.page;
   t.ok('Animations switch is beside Appearance', await p.evaluate(() => !!document.querySelector('[data-motion-pick]')));

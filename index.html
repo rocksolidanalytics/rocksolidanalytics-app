@@ -130,6 +130,11 @@
   .rsa-dash .rsa-grow, .rsa-dash .rsa-grow-r{animation:rsaGrow .8s cubic-bezier(.2,.7,.2,1) .2s both;transform-origin:left center}
   .rsa-grow-r{transform-origin:right center}
   .rsa-dash .rsa-sweep{animation:rsaSweep .9s cubic-bezier(.2,.7,.2,1) .15s both;transform-box:fill-box;transform-origin:center}
+  .rsa-casc > *{animation:rsaUp .5s cubic-bezier(.2,.7,.2,1) both}
+  .rsa-casc > :nth-child(2){animation-delay:.06s}.rsa-casc > :nth-child(3){animation-delay:.12s}.rsa-casc > :nth-child(4){animation-delay:.18s}
+  .rsa-casc > :nth-child(5){animation-delay:.24s}.rsa-casc > :nth-child(6){animation-delay:.3s}.rsa-casc > :nth-child(n+7){animation-delay:.36s}
+  .rsa-casc.rsa-still > *, .rsa-casc > [data-no-casc]{animation:none}
+  @media (prefers-reduced-motion: reduce){.rsa-casc > *{animation:none}}
   .rsa-still > .rsa-sec, .rsa-still [data-fm="panel"] > *, .rsa-still .rsa-ovgrid > *, .rsa-still .rsa-wipe, .rsa-still .rsa-grow, .rsa-still .rsa-grow-r, .rsa-still .rsa-sweep{animation:none}
   @media (prefers-reduced-motion: reduce){.rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *, .rsa-dash .rsa-wipe, .rsa-dash .rsa-grow, .rsa-dash .rsa-grow-r, .rsa-dash .rsa-sweep{animation:none}}
   /* Tactical pad in landscape: pitch on the left at full height, plays and controls on the right. */
@@ -2164,10 +2169,11 @@
     const [saved, setSaved] = useState("");
     const [q, setQ] = useState("");
     function trLoad() { db.rpc("training_me", { p_club: club.id }).then(function(r) { if (r.error) setErr(r.error.message || "Could not load training"); else setD(r.data || { sessions: [], checkins: [], feedback: [], squad: [] }); }, function() { setErr("Could not load training"); }); }
+    var trAnim = useRsaAnim("trp:" + club.id + ":" + tab);
     useEffect(function() { trLoad(); db.auth.getUser().then(function(r) { setUid(r && r.data && r.data.user ? r.data.user.id : null); }); }, [club.id]);
     if (err) return trPage("Training", "", back, React.createElement("div", { style: { padding: 18, color: C.red } }, err));
     if (!d) return trPage("Training", "\u2026", back, React.createElement("div", { style: { padding: 18 } }, React.createElement(SkelRows, { n: 4, h: 60 })));
-    var wrap = function(kids) { return React.createElement("div", { style: { maxWidth: 560, margin: "0 auto", padding: "16px 16px 48px", display: "flex", flexDirection: "column", gap: 12 } }, kids); };
+    var wrap = function(kids) { return React.createElement(RsaAnimCtx.Provider, { value: trAnim }, React.createElement("div", { className: rsaCasc(trAnim), style: { maxWidth: 560, margin: "0 auto", padding: "16px 16px 48px", display: "flex", flexDirection: "column", gap: 12 } }, kids)); };
     // First visit: which squad name is this login?
     if (!d.player) {
       var list = (d.squad || []).filter(function(p) { return !q || p.name.toLowerCase().indexOf(q.toLowerCase()) >= 0; });
@@ -2186,7 +2192,7 @@
     var myC = function(sid) { return (d.checkins || []).filter(function(c) { return c.session_id === sid; })[0] || null; };
     var myF = function(sid) { return (d.feedback || []).filter(function(c) { return c.session_id === sid; })[0] || null; };
     var body = [];
-    body.push(React.createElement("div", { key: "tabs", style: { alignSelf: "flex-start" } }, React.createElement(SegPick, { label: "Training", opts: [["tonight", next && new Date(next.starts_at).toDateString() === new Date().toDateString() ? "TONIGHT" : "NEXT SESSION"], ["checkin", "CHECK IN"], ["season", "MY SEASON"]], value: tab, onPick: function(v) { setTab(v); setSaved(""); } })));
+    body.push(React.createElement("div", { key: "tabs", "data-no-casc": "1", style: { alignSelf: "flex-start" } }, React.createElement(SegPick, { label: "Training", opts: [["tonight", next && new Date(next.starts_at).toDateString() === new Date().toDateString() ? "TONIGHT" : "NEXT SESSION"], ["checkin", "CHECK IN"], ["season", "MY SEASON"]], value: tab, onPick: function(v) { setTab(v); setSaved(""); } })));
     if (tab === "tonight") {
       if (!next) body.push(React.createElement("div", { key: "n", style: trCardS() }, React.createElement("div", { style: { fontWeight: 700 } }, "No session planned yet."), React.createElement("div", { style: { color: C.slate } }, "When management add the next one, it shows here with the plan.")));
       else {
@@ -2243,7 +2249,7 @@
     } else {
       var done = trDone(d.sessions), tr = done.filter(function(s) { var c = myC(s.id); return c && (c.status === "full" || c.status === "limited"); }).length;
       body.push(React.createElement("div", { key: "s", "data-tr-season": "1", style: trCardS() }, React.createElement("div", { style: trLabS() }, "MY SEASON"),
-        React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, done.length ? tr + " of " + done.length + " sessions \u00b7 " + Math.round(100 * tr / done.length) + "%" : "No sessions yet"),
+        React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, done.length ? React.createElement(RsaCount, { text: tr + " of " + done.length + " sessions \u00b7 " + Math.round(100 * tr / done.length) + "%" }) : "No sessions yet"),
         done.slice(0, 12).map(function(s) { var c = myC(s.id), lab = trStatusOf(c && c.status);
           return React.createElement("div", { key: s.id, style: { display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 0", borderTop: "1px solid " + C.border, fontSize: FS.md } }, React.createElement("span", null, trDay(s.starts_at)), trPill(lab[0] + (c && c.reason ? " \u00b7 " + c.reason : c && c.area ? " \u00b7 " + c.area : ""), lab[1])); })));
     }
@@ -2266,6 +2272,7 @@
       db.rpc("training_admin", { p_club: club.id }).then(function(r) { if (r.error) setErr(r.error.message); else setAd(r.data || { members: [], checkins: [], feedback: [] }); });
     }
     useEffect(function() { trLoadAll(); }, [club.id]);
+    var trAnimA = useRsaAnim("tra:" + club.id + ":" + tab);
     if (err) return trPage("Training", club.name, back, React.createElement("div", { style: { padding: 18, color: C.red } }, err));
     if (!ss || !ad) return trPage("Training", "\u2026", back, React.createElement("div", { style: { padding: 18 } }, React.createElement(SkelRows, { n: 5, h: 50 })));
     var players = (ad.members || []).filter(function(m) { return m.role === "player"; });
@@ -2278,7 +2285,7 @@
         list.map(function(s) { return React.createElement("option", { key: s.id, value: s.id }, trWhen(s.starts_at) + (s.cancelled ? " (cancelled)" : "")); }));
     };
     var body = [], W = { maxWidth: 1000, margin: "0 auto", padding: "16px 16px 48px", display: "flex", flexDirection: "column", gap: 14 };
-    body.push(React.createElement("div", { key: "tabs", style: { overflowX: "auto" } }, React.createElement(SegPick, { label: "Training", opts: [["checkins", "CHECK-INS"], ["plan", "SESSION PLAN"], ["knocks", "KNOCKS"], ["attendance", "ATTENDANCE"], ["feedback", "FEEDBACK"], ["sessions", "SESSIONS"]], value: tab, onPick: function(v) { setTab(v); setMsg(""); setEdit(null); } })));
+    body.push(React.createElement("div", { key: "tabs", "data-no-casc": "1", style: { overflowX: "auto" } }, React.createElement(SegPick, { label: "Training", opts: [["checkins", "CHECK-INS"], ["plan", "SESSION PLAN"], ["knocks", "KNOCKS"], ["attendance", "ATTENDANCE"], ["feedback", "FEEDBACK"], ["sessions", "SESSIONS"]], value: tab, onPick: function(v) { setTab(v); setMsg(""); setEdit(null); } })));
     if (!ss.length && tab !== "sessions") body.push(React.createElement("div", { key: "none", style: trCardS() }, React.createElement("div", { style: { fontWeight: 700 } }, "No sessions yet."), React.createElement("div", { style: { color: C.slate } }, "Add your training nights under Sessions, once or every week, and players will see them."), React.createElement("button", { onClick: function() { setTab("sessions"); }, style: Object.assign({}, trGoS(), { alignSelf: "flex-start" }) }, "Add sessions")));
     else if (tab === "checkins") {
       var s0 = ss.filter(function(s) { return s.id === sel; })[0] || done[0] || null;
@@ -2290,7 +2297,7 @@
           React.createElement("button", { onClick: function() { var t = "Training check-in: tap to tell us how you got on tonight " + window.location.origin + window.location.pathname; try { navigator.clipboard.writeText(t).then(function() { setMsg("Copied. Paste it into the squad WhatsApp."); }, function() { setMsg(t); }); } catch (e) { setMsg(t); } }, style: trBtn(false) }, "Copy check-in reminder")));
         if (msg) body.push(React.createElement("div", { key: "m", style: { color: C.greenB, fontSize: FS.sm } }, msg));
         body.push(React.createElement("div", { key: "c", "data-tr-counts": "1", style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 } }, [["Trained fully", n.full], ["Held back", n.limited], ["Came, could not train", n.injured], ["Missed", n.missed], ["Not checked in", n.none]].map(function(c) {
-          return React.createElement("div", { key: c[0], style: { background: C.bgCard, border: "1px solid " + C.border, borderRadius: RAD.lg, padding: "10px 12px" } }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, String(c[1])), React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, c[0])); })));
+          return React.createElement("div", { key: c[0], style: { background: C.bgCard, border: "1px solid " + C.border, borderRadius: RAD.lg, padding: "10px 12px" } }, React.createElement("div", { style: { fontSize: FS.xl, fontWeight: 800 } }, React.createElement(RsaCount, { text: String(c[1]) })), React.createElement("div", { style: { fontSize: FS.sm, color: C.slate } }, c[0])); })));
         body.push(React.createElement("div", { key: "t", style: Object.assign({}, trCardS(), { padding: "4px 14px" }) }, players.length ? players.map(function(m) {
           var c = ckOf(s0.id, m.user_id), lab = trStatusOf(c && c.status);
           return React.createElement("div", { key: m.user_id, "data-tr-row": m.name || "unlinked", style: { display: "flex", flexWrap: "wrap", gap: "6px 10px", alignItems: "center", padding: "10px 0", borderTop: "1px solid " + C.border } },
@@ -2412,7 +2419,7 @@
           !past && React.createElement("button", { onClick: function() { setSel(s.id); setEdit(null); setTab("plan"); }, style: Object.assign({}, trBtn(false), { minHeight: 36, fontSize: FS.sm }) }, "Plan"));
       }) : React.createElement("div", { style: { padding: "12px 0", color: C.slate } }, "No sessions in the next while. Add some above.")));
     }
-    return trPage("Training", club.name + " \u00b7 management", back, React.createElement("div", { style: W }, body));
+    return trPage("Training", club.name + " \u00b7 management", back, React.createElement(RsaAnimCtx.Provider, { value: trAnimA }, React.createElement("div", { className: rsaCasc(trAnimA), style: W }, body)));
   }
   // Management links a login to a squad name.
   function TrLinkPick({ club, member, taken, onDone }) {
@@ -2467,8 +2474,8 @@
           React.createElement("b", { style: { fontSize: FS.lg, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, "v " + (lm.opponent || "TBC")),
           React.createElement("span", { style: { marginLeft: "auto", fontSize: FS.sm, color: C.slateD, whiteSpace: "nowrap" } }, (lm.competition ? lm.competition + " \u00b7 " : "") + (lm.date ? new Date(lm.date + "T00:00:00").toLocaleDateString("en-IE", { day: "numeric", month: "short" }) : ""))),
         React.createElement("div", { style: { display: "flex", alignItems: "baseline", gap: 10, margin: "10px 0 4px", flexWrap: "wrap" } },
-          React.createElement("b", { style: { fontSize: 28, letterSpacing: -0.5 } }, lm.our_score || "\u2014"), React.createElement("span", { style: { color: C.slateD } }, "\u2013"),
-          React.createElement("b", { style: { fontSize: 28, letterSpacing: -0.5 } }, lm.opp_score || "\u2014"),
+          React.createElement("b", { style: { fontSize: 28, letterSpacing: -0.5 } }, React.createElement(RsaCount, { text: lm.our_score || "\u2014" })), React.createElement("span", { style: { color: C.slateD } }, "\u2013"),
+          React.createElement("b", { style: { fontSize: 28, letterSpacing: -0.5 } }, React.createElement(RsaCount, { text: lm.opp_score || "\u2014" })),
           lm.our_total != null && React.createElement("span", { style: { color: C.slateD, fontSize: FS.sm } }, lm.our_total === lm.opp_total ? "drawn" : (lm.our_total > lm.opp_total ? "won by " : "lost by ") + Math.abs(lm.our_total - lm.opp_total))),
         lst && React.createElement("div", { style: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8, marginTop: 10 } },
           mini("SHOTS", lst.shots[0], lst.shots[1]), mini("ACCURACY", pc(lst.eff[0]), pc(lst.eff[1])), mini(restarts_().toUpperCase() + " KEPT", pc(lst.ko[0]), pc(lst.ko[1]))),
@@ -2510,7 +2517,7 @@
         }));
     // Right: this season, top scorers, the club (join code, plan, data), appearance.
     var ss = st && !st.empty ? st.season : null;
-    var kv = function(k, v) { return React.createElement("div", { key: k, style: { display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderTop: "1px solid " + C.border, fontSize: FS.md } }, React.createElement("span", { style: { color: C.slate } }, k), React.createElement("b", { style: { textAlign: "right" } }, v)); };
+    var kv = function(k, v) { return React.createElement("div", { key: k, style: { display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderTop: "1px solid " + C.border, fontSize: FS.md } }, React.createElement("span", { style: { color: C.slate } }, k), React.createElement("b", { style: { textAlign: "right" } }, React.createElement(RsaCount, { text: v }))); };
     var season = React.createElement("div", { "data-home-season": "1", style: card }, head(st && st.year ? "THIS SEASON \u00b7 " + st.year : "THIS SEASON", "Dashboard", pr.onStats),
       !st ? React.createElement(SkelRows, { n: 4, h: 30 }) : !ss ? React.createElement("div", { style: { color: C.slateD, fontSize: FS.md } }, "No finished matches yet.")
       : React.createElement("div", { style: { marginTop: -8 } },
@@ -2522,7 +2529,7 @@
         return React.createElement("div", { key: q.name, style: { display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: i ? "1px solid " + C.border : "none" } },
           React.createElement("span", { style: { width: 18, color: C.slateD, fontWeight: 800 } }, i + 1),
           React.createElement("span", { style: { flex: 1, minWidth: 0, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, q.name),
-          React.createElement("b", { style: { color: C.usText } }, q.g + "-" + String(q.p).padStart(2, "0")));
+          React.createElement("b", { style: { color: C.usText } }, React.createElement(RsaCount, { text: q.g + "-" + String(q.p).padStart(2, "0") })));
       }));
     var u = pr.usage;
     var clubCard = React.createElement("div", { style: card }, head("CLUB"),
@@ -2542,7 +2549,7 @@
       React.createElement("div", { className: "rsa-hs-app" }, side,
         React.createElement("main", { className: "rsa-hs-main", style: { padding: "18px 22px 28px", minWidth: 0 } }, top,
           React.createElement("div", { className: "rsa-hs-cols" },
-            React.createElement("div", { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 14 } },
+            React.createElement("div", { className: rsaCasc(pr.anim), style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 14 } },
               React.createElement(ClubBanner, { club: club, sportLabel: pr.sportLabel, extra: !club.verified ? React.createElement("span", { style: { fontSize: FS.xs, fontWeight: 800, color: C.gold, border: "1px solid " + C.gold + ALPHA.mid, borderRadius: RAD.pill, padding: "3px 9px" } }, "UNVERIFIED") : null, onCrest: isPlayer ? null : pr.openCrest }),
               React.createElement("button", { onClick: pr.onStats, style: { width: "100%", padding: "16px", borderRadius: RAD.xl, cursor: "pointer", textAlign: "left", background: "linear-gradient(135deg," + C.acc + "," + C.accD + ")", border: "2px solid " + C.acc2, display: "flex", alignItems: "center", gap: 14, color: C.accT } },
                 React.createElement("span", { style: { width: 38, height: 38, borderRadius: RAD.lg, background: "rgba(255,255,255,0.18)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: FS.lg, fontWeight: 800, flexShrink: 0 } }, "\u25a6"),
@@ -2552,7 +2559,7 @@
                 React.createElement("span", { style: { fontSize: FS.lg } }, "\u2192")),
               React.createElement("div", { className: "rsa-hs-row2" }, lastCard, tagCard),
               feed),
-            React.createElement("div", { className: "rsa-hs-right" }, season, scorers, clubCard)))));
+            React.createElement("div", { className: "rsa-hs-right " + rsaCasc(pr.anim) }, season, scorers, clubCard)))));
   }
   function HomePanel({ club, onLastMatch, onStats }) {
     var st = useHomeStats(club);
@@ -2642,6 +2649,7 @@
   }
   function Home({ club, onSignOut, onImport, onGameFilm, onLineups, onStats, lastMatch, onLastMatch, onNewMatch, onVideoHub, onTemplate, onLive, onTactic, onHelp, onSquad, onLivePad, onResume, resumeMatch, matchCount, role, onPitchMap, onOpposition, onClub, onTraining }) {
     const [hact, setHact] = useState(null);
+    var homeAnim = useRsaAnim("home:" + (club && club.id));
     // An iPad (either way up) or a computer gets the sidebar home (HomeShell); a phone keeps the
     // tiles, held sideways too (wide but short).
     const [wideHome, setWideHome] = useState(function() { return window.innerWidth >= 760 && window.innerHeight >= 560; });
@@ -2747,10 +2755,10 @@
           React.createElement("div", { className: "rsa-hs", style: { fontSize: FS.sm, fontWeight: 500, color: C.slate, marginTop: 2, lineHeight: 1.35 } }, sub)),
         React.createElement("span", { style: { fontSize: FS.lg, color: C.slateD, flexShrink: 0 } }, "\u203A"));
     }
-    if (wideHome) return React.createElement(HomeShell, { club: club, isPlayer: isPlayer, sportLabel: sport ? sport.label : club.sport, crestSheet: crestSheet(), openCrest: function() { setCrestErr(""); setKitDraft(null); setSheetTab("crest"); setCrestOpen(true); },
+    if (wideHome) return React.createElement(RsaAnimCtx.Provider, { value: homeAnim }, React.createElement(HomeShell, { anim: homeAnim, club: club, isPlayer: isPlayer, sportLabel: sport ? sport.label : club.sport, crestSheet: crestSheet(), openCrest: function() { setCrestErr(""); setKitDraft(null); setSheetTab("crest"); setCrestOpen(true); },
       usage: usage, matchCount: matchCount, lastMatch: lastMatch, onLastMatch: onLastMatch, resumeMatch: resumeMatch, onResume: onResume, onStats: onStats, onGameFilm: onGameFilm, onVideoHub: onVideoHub,
-      onNewMatch: onNewMatch, onLivePad: onLivePad, onPitchMap: onPitchMap, onOpposition: onOpposition, onLineups: onLineups, onImport: onImport, onSquad: onSquad, onLive: onLive, onTactic: onTactic, onTemplate: onTemplate, onHelp: onHelp, onSignOut: onSignOut, onTraining: onTraining });
-    return React.createElement("div", { className: "rs-wide rsa-fb", style: { minHeight: "100dvh", background: C.bg, color: C.white, padding: "20px 18px" } },
+      onNewMatch: onNewMatch, onLivePad: onLivePad, onPitchMap: onPitchMap, onOpposition: onOpposition, onLineups: onLineups, onImport: onImport, onSquad: onSquad, onLive: onLive, onTactic: onTactic, onTemplate: onTemplate, onHelp: onHelp, onSignOut: onSignOut, onTraining: onTraining }));
+    return React.createElement(RsaAnimCtx.Provider, { value: homeAnim }, React.createElement("div", { className: "rs-wide rsa-fb " + rsaCasc(homeAnim), "data-anim": homeAnim ? "1" : "0", style: { minHeight: "100dvh", background: C.bg, color: C.white, padding: "20px 18px" } },
       React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, marginBottom: 22 } },
         React.createElement("img", { src: LOGO, alt: "", width: 30, height: 30 }),
         React.createElement("div", { style: { flex: 1 } }, React.createElement("div", { style: { fontSize: FS.md, fontWeight: 800, letterSpacing: -0.2 } }, "Rock Solid ", React.createElement("span", { style: { color: C.accL } }, "Analytics"))),
@@ -2768,7 +2776,7 @@
         Badge(lastMatch.our_total > lastMatch.opp_total ? "W" : lastMatch.our_total < lastMatch.opp_total ? "L" : "D", lastMatch.our_total > lastMatch.opp_total ? C.greenB : lastMatch.our_total < lastMatch.opp_total ? C.red : C.gold, 12),
         React.createElement("div", { style: { flex: 1, minWidth: 0 } },
           React.createElement("div", { className: "rsa-ht", style: { fontSize: FS.md, fontWeight: 800, letterSpacing: -0.2 } }, "Last match \u00B7 v " + (lastMatch.opponent || "TBC")),
-          React.createElement("div", { className: "rsa-hs", style: { fontSize: FS.sm, color: C.slate, marginTop: 2, fontFamily: MONO } }, (lastMatch.our_score || "") + " \u2013 " + (lastMatch.opp_score || "") + (lastMatch.date ? " \u00B7 " + new Date(lastMatch.date + "T12:00:00").toLocaleDateString("en-IE", { day: "numeric", month: "short" }) : "") + " \u00B7 stats, clips & pitch map")),
+          React.createElement("div", { className: "rsa-hs", style: { fontSize: FS.sm, color: C.slate, marginTop: 2, fontFamily: MONO } }, React.createElement(RsaCount, { text: (lastMatch.our_score || "") + " \u2013 " + (lastMatch.opp_score || "") }), (lastMatch.date ? " \u00B7 " + new Date(lastMatch.date + "T12:00:00").toLocaleDateString("en-IE", { day: "numeric", month: "short" }) : "") + " \u00B7 stats, clips & pitch map")),
         React.createElement("span", { style: { fontSize: FS.lg, color: C.slate, flexShrink: 0 } }, "\u203A")),
       !isPlayer && usage && usage.licence === "free" && (function() {
         var full = usage.used >= usage.limit, mail = "club.html#pricing";
@@ -2853,7 +2861,7 @@
           React.createElement("div", { style: { fontSize: FS.xs, letterSpacing: 2, color: C.slateD, fontFamily: MONO, fontWeight: 700, marginBottom: 4 } }, "ANIMATIONS"),
           React.createElement("div", { style: { fontSize: FS.sm, color: C.slate, lineHeight: 1.45 } }, "Dashboards animate the first time each one opens. Off shows everything at once.")),
         React.createElement(RsaMotionPick, null)),
-      React.createElement("div", { style: { marginTop: 24, textAlign: "center", fontSize: FS.sm, color: C.slateD, fontFamily: MONO } }, "Signed in \xB7 data secured by row-level security"));
+      React.createElement("div", { style: { marginTop: 24, textAlign: "center", fontSize: FS.sm, color: C.slateD, fontFamily: MONO } }, "Signed in \xB7 data secured by row-level security")));
   }
 
   function nrmL(v) {
@@ -15085,6 +15093,13 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     return was;
   }
   var RsaAnimCtx = React.createContext(false);
+  // For a screen of a component: true the first time this key opens in the session.
+  function useRsaAnim(key) {
+    const r = useRef({ key: null, on: false });
+    if (r.current.key !== key) r.current = { key: key, on: rsaMotionOk() && !rsaSeenOnce(key) };
+    return r.current.on;
+  }
+  function rsaCasc(on) { return "rsa-casc" + (on ? "" : " rsa-still"); }
   function RsaMotionPick() {
     const [v, setV] = useState(rsaMotionPref());
     return React.createElement(SegPick, { label: "Animations", opts: [["on", "ON"], ["off", "OFF"]], value: v, onPick: function(x) { try { localStorage.setItem("rsa_motion", x); } catch (e) {} setV(x); } });

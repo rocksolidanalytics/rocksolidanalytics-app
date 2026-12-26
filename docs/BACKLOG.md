@@ -236,6 +236,10 @@ in a session (`rsaSeenOnce`, sessionStorage `rsa_seen`); after that `rsa-still` 
 An Animations ON / OFF switch sits beside Appearance (localStorage `rsa_motion`). Counting is off
 outside the dashboard (`RsaAnimCtx` defaults to false) and the bar and chart keyframes only apply
 under `.rsa-dash`, so the tagger head-to-head stays instant.
+Then Home and Training: their cards rise in one after another (`rsa-casc`, `useRsaAnim`) and the
+last match score, season figures, top scorers, a player's season and the check-in counts count up,
+once per screen per session (Home per club, Training per tab), same switch. Training tab bars
+carry `data-no-casc` so they never replay.
 
 ## Done 2026-12-16
 
