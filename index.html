@@ -2170,6 +2170,7 @@
     const [q, setQ] = useState("");
     function trLoad() { db.rpc("training_me", { p_club: club.id }).then(function(r) { if (r.error) setErr(r.error.message || "Could not load training"); else setD(r.data || { sessions: [], checkins: [], feedback: [], squad: [] }); }, function() { setErr("Could not load training"); }); }
     var trAnim = useRsaAnim("trp:" + club.id + ":" + tab);
+    useRsaReveal(trAnim);
     useEffect(function() { trLoad(); db.auth.getUser().then(function(r) { setUid(r && r.data && r.data.user ? r.data.user.id : null); }); }, [club.id]);
     if (err) return trPage("Training", "", back, React.createElement("div", { style: { padding: 18, color: C.red } }, err));
     if (!d) return trPage("Training", "\u2026", back, React.createElement("div", { style: { padding: 18 } }, React.createElement(SkelRows, { n: 4, h: 60 })));
@@ -2273,6 +2274,7 @@
     }
     useEffect(function() { trLoadAll(); }, [club.id]);
     var trAnimA = useRsaAnim("tra:" + club.id + ":" + tab);
+    useRsaReveal(trAnimA);
     if (err) return trPage("Training", club.name, back, React.createElement("div", { style: { padding: 18, color: C.red } }, err));
     if (!ss || !ad) return trPage("Training", "\u2026", back, React.createElement("div", { style: { padding: 18 } }, React.createElement(SkelRows, { n: 5, h: 50 })));
     var players = (ad.members || []).filter(function(m) { return m.role === "player"; });
@@ -2650,6 +2652,7 @@
   function Home({ club, onSignOut, onImport, onGameFilm, onLineups, onStats, lastMatch, onLastMatch, onNewMatch, onVideoHub, onTemplate, onLive, onTactic, onHelp, onSquad, onLivePad, onResume, resumeMatch, matchCount, role, onPitchMap, onOpposition, onClub, onTraining }) {
     const [hact, setHact] = useState(null);
     var homeAnim = useRsaAnim("home:" + (club && club.id));
+    useRsaReveal(homeAnim);
     // An iPad (either way up) or a computer gets the sidebar home (HomeShell); a phone keeps the
     // tiles, held sideways too (wide but short).
     const [wideHome, setWideHome] = useState(function() { return window.innerWidth >= 760 && window.innerHeight >= 560; });
@@ -12489,6 +12492,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     const [mapView, setMapView0] = useState(function() { try { return localStorage.getItem("rsa_mapview") === "eff" ? "eff" : "dots"; } catch (e) { return "dots"; } });
     function setMapView(v) { setMapView0(v); try { localStorage.setItem("rsa_mapview", v); } catch (e) {} }
     const [dtab, setDtab] = useState(initView && initView.dtab || "overview");
+    useRsaReveal(true);
     const [evPick, setEvPick] = useState(null);
     const [ovMode, setOvMode] = useState(function() { return statPref("ov", "key") === "detail" ? "detail" : "key"; });
     // Whose scorers the match score card lists: tap a side of the score to switch.
@@ -15099,6 +15103,31 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     if (r.current.key !== key) r.current = { key: key, on: rsaMotionOk() && !rsaSeenOnce(key) };
     return r.current.on;
   }
+  // Calls go() now if el is on screen, otherwise when it first scrolls into view. Returns the
+  // observer to disconnect, or null when it ran at once.
+  function rsaWhenSeen(el, go) {
+    var r = el.getBoundingClientRect(), h = window.innerHeight || 800;
+    if (r.top < h - 20 || typeof IntersectionObserver === "undefined") { go(); return null; }
+    var io = new IntersectionObserver(function(es) { if (es.some(function(e) { return e.isIntersecting; })) { io.disconnect(); go(); } }, { threshold: 0.15 });
+    io.observe(el);
+    return io;
+  }
+  // After each render: any card, chart or bar that is set to animate but sits below the screen is
+  // held at its start until it scrolls into view, then plays from the top with no extra delay.
+  var RSA_REVEAL_SEL = '.rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *, .rsa-dash .rsa-wipe, .rsa-dash .rsa-grow, .rsa-dash .rsa-grow-r, .rsa-dash .rsa-sweep, .rsa-casc > *';
+  function rsaReveal() {
+    var h = window.innerHeight || 800;
+    document.querySelectorAll(RSA_REVEAL_SEL).forEach(function(el) {
+      if (el.__rsaRv) return;
+      el.__rsaRv = 1;
+      if (el.getBoundingClientRect().top < h - 20) return;
+      var cs = getComputedStyle(el);
+      if (cs.animationName === "none" || cs.animationPlayState === "paused") return;
+      el.style.animationPlayState = "paused";
+      rsaWhenSeen(el, function() { el.style.animationDelay = el.classList.contains("rsa-wipe") || el.classList.contains("rsa-grow") || el.classList.contains("rsa-grow-r") || el.classList.contains("rsa-sweep") ? "0.1s" : "0s"; el.style.animationPlayState = "running"; });
+    });
+  }
+  function useRsaReveal(on) { React.useLayoutEffect(function() { if (on) rsaReveal(); }); }
   function rsaCasc(on) { return "rsa-casc" + (on ? "" : " rsa-still"); }
   function RsaMotionPick() {
     const [v, setV] = useState(rsaMotionPref());
@@ -15115,8 +15144,9 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       var at = function(k) { return parts.map(function(p, i) { if (i % 2 === 0) return p; var dec = (p.split(".")[1] || "").length, o = (parseFloat(p) * k).toFixed(dec); return !dec && p.length > 1 && p.charAt(0) === "0" ? o.padStart(p.length, "0") : o; }).join(""); };
       el.textContent = at(0);
       var frame = function(now) { if (t0 == null) t0 = now + 150; var k = Math.min(1, Math.max(0, (now - t0) / dur)); el.textContent = k >= 1 ? str : at(1 - Math.pow(1 - k, 3)); if (k < 1) raf = requestAnimationFrame(frame); };
-      raf = requestAnimationFrame(frame);
-      return function() { cancelAnimationFrame(raf); el.textContent = str; };
+      // Below the screen: wait until it scrolls into view, so the count is seen.
+      var io = rsaWhenSeen(el, function() { raf = requestAnimationFrame(frame); });
+      return function() { cancelAnimationFrame(raf); if (io) io.disconnect(); el.textContent = str; };
     }, [text]);
     return React.createElement(tag || "span", { ref: ref });
   }

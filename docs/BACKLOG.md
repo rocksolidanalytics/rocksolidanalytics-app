@@ -240,6 +240,9 @@ Then Home and Training: their cards rise in one after another (`rsa-casc`, `useR
 last match score, season figures, top scorers, a player's season and the check-in counts count up,
 once per screen per session (Home per club, Training per tab), same switch. Training tab bars
 carry `data-no-casc` so they never replay.
+Then: motion below the screen waits until it is scrolled to (`rsaReveal`, `rsaWhenSeen`,
+IntersectionObserver), so on a phone the cards, charts, bars and count-ups further down play as
+they come into view rather than unseen.
 
 ## Done 2026-12-16
 

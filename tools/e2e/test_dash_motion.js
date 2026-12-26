@@ -17,6 +17,15 @@ module.exports = async function(t) {
     if (rm === 'no-preference') {
       t.ok('motion: score starts counting from zero', early !== late && /0-0\d|0-00/.test(early), early + ' -> ' + late);
       t.eq('motion: sections rise in and the chart wipes in', a, { panel: 'rsaUp', mom: 'rsaWipe' });
+      // Below the screen on a phone: top stats wait at zero, then play when scrolled to.
+      const topSt = () => p.evaluate(() => { const t = document.querySelector('[data-fm="top"]'); return { below: t.getBoundingClientRect().top > innerHeight, ps: t.style.animationPlayState, n: t.querySelector('[data-fm-row] span').innerText }; });
+      const held = await topSt();
+      if (held.below) {
+        t.eq('scroll: top stats held below the screen', [held.ps, held.n], ['paused', '0']);
+        await p.evaluate(() => document.querySelector('[data-fm="top"]').scrollIntoView({ block: 'center' })); await L.wait(p, 1300);
+        const shown = await topSt();
+        t.ok('scroll: top stats play and count up when seen', shown.ps === 'running' && shown.n !== '0', JSON.stringify(shown));
+      } else t.ok('scroll: top stats below the screen on a phone', false, JSON.stringify(held));
       // Back to the list and into the same match: shown at once this time.
       await L.clickTxt(p, 'All matches'); await L.wait(p, 500);
       await p.evaluate(() => { const b = [...document.querySelectorAll('#root button')].find(x => /Rathnew/.test(x.innerText)); if (!b) throw new Error('no match row'); b.click(); });
