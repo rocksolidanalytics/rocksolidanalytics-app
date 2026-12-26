@@ -230,6 +230,12 @@ momentum and pulse charts wipe in from the left; head-to-head and shot efficienc
 the possession-lost donut sweeps round. CSS in the `rsaUp`, `rsaWipe`, `rsaGrow`, `rsaSweep`
 keyframes. Off under prefers-reduced-motion; the taggers have none. Test:
 `tools/e2e/test_dash_motion.js` (lib.open now passes reducedMotion).
+Then: head-to-head figures, shot efficiency and the possession-lost total count up too; bars
+fade in as they grow. Each view (match or season, per tab) animates only the first time it opens
+in a session (`rsaSeenOnce`, sessionStorage `rsa_seen`); after that `rsa-still` shows it at once.
+An Animations ON / OFF switch sits beside Appearance (localStorage `rsa_motion`). Counting is off
+outside the dashboard (`RsaAnimCtx` defaults to false) and the bar and chart keyframes only apply
+under `.rsa-dash`, so the tagger head-to-head stays instant.
 
 ## Done 2026-12-16
 

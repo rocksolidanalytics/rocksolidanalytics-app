@@ -119,18 +119,19 @@
      opening, never on a refresh, and never for anyone whose phone asks for reduced motion. */
   @keyframes rsaUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
   @keyframes rsaWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-  @keyframes rsaGrow{from{transform:scaleX(0)}to{transform:none}}
+  @keyframes rsaGrow{from{transform:scaleX(0);opacity:0}to{transform:none;opacity:1}}
   @keyframes rsaSweep{from{opacity:0;transform:rotate(-120deg)}to{opacity:1;transform:none}}
   .rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *{animation:rsaUp .5s cubic-bezier(.2,.7,.2,1) both}
   .rsa-dash > .rsa-sec ~ .rsa-sec, .rsa-dash [data-fm="panel"] > :nth-child(2), .rsa-dash .rsa-ovgrid > :nth-child(2){animation-delay:.07s}
   .rsa-dash > .rsa-sec ~ .rsa-sec ~ .rsa-sec, .rsa-dash [data-fm="panel"] > :nth-child(3), .rsa-dash .rsa-ovgrid > :nth-child(3){animation-delay:.14s}
   .rsa-dash > .rsa-sec ~ .rsa-sec ~ .rsa-sec ~ .rsa-sec, .rsa-dash [data-fm="panel"] > :nth-child(n+4), .rsa-dash .rsa-ovgrid > :nth-child(n+4){animation-delay:.21s}
   .rsa-dash > .rsa-sec ~ .rsa-sec ~ .rsa-sec ~ .rsa-sec ~ .rsa-sec{animation-delay:.28s}
-  .rsa-wipe{animation:rsaWipe .9s cubic-bezier(.45,0,.2,1) .15s both}
-  .rsa-grow, .rsa-grow-r{animation:rsaGrow .8s cubic-bezier(.2,.7,.2,1) .2s both;transform-origin:left center}
+  .rsa-dash .rsa-wipe{animation:rsaWipe .9s cubic-bezier(.45,0,.2,1) .15s both}
+  .rsa-dash .rsa-grow, .rsa-dash .rsa-grow-r{animation:rsaGrow .8s cubic-bezier(.2,.7,.2,1) .2s both;transform-origin:left center}
   .rsa-grow-r{transform-origin:right center}
-  .rsa-sweep{animation:rsaSweep .9s cubic-bezier(.2,.7,.2,1) .15s both;transform-box:fill-box;transform-origin:center}
-  @media (prefers-reduced-motion: reduce){.rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *, .rsa-wipe, .rsa-grow, .rsa-grow-r, .rsa-sweep{animation:none}}
+  .rsa-dash .rsa-sweep{animation:rsaSweep .9s cubic-bezier(.2,.7,.2,1) .15s both;transform-box:fill-box;transform-origin:center}
+  .rsa-still > .rsa-sec, .rsa-still [data-fm="panel"] > *, .rsa-still .rsa-ovgrid > *, .rsa-still .rsa-wipe, .rsa-still .rsa-grow, .rsa-still .rsa-grow-r, .rsa-still .rsa-sweep{animation:none}
+  @media (prefers-reduced-motion: reduce){.rsa-dash > .rsa-sec, .rsa-dash [data-fm="panel"] > *, .rsa-dash .rsa-ovgrid > *, .rsa-dash .rsa-wipe, .rsa-dash .rsa-grow, .rsa-dash .rsa-grow-r, .rsa-dash .rsa-sweep{animation:none}}
   /* Tactical pad in landscape: pitch on the left at full height, plays and controls on the right. */
   @media (min-width: 1000px) and (orientation: landscape){
     .rsa-tac { display: grid; grid-template-columns: minmax(0, 1fr) 380px; column-gap: 8px; align-items: start; }
@@ -2532,7 +2533,10 @@
       React.createElement("div", { style: { padding: "8px 0", borderTop: "1px solid " + C.border, fontSize: FS.md, color: C.slate } }, pr.matchCount > 0 ? pr.matchCount + " match" + (pr.matchCount === 1 ? "" : "es") + " stored under your club." : "No matches yet."),
       React.createElement("div", { "data-theme-pick": "1", style: { paddingTop: 10, borderTop: "1px solid " + C.border, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" } },
         React.createElement("span", { style: { color: C.slate, fontSize: FS.md } }, "Appearance"),
-        React.createElement(SegPick, { label: "Appearance", opts: [["dark", "DARK"], ["light", "LIGHT"], ["auto", "PHONE"]], value: rsaThemePref(), onPick: function(v) { if (v !== rsaThemePref()) rsaSetTheme(v); } })));
+        React.createElement(SegPick, { label: "Appearance", opts: [["dark", "DARK"], ["light", "LIGHT"], ["auto", "PHONE"]], value: rsaThemePref(), onPick: function(v) { if (v !== rsaThemePref()) rsaSetTheme(v); } })),
+      React.createElement("div", { "data-motion-pick": "1", style: { paddingTop: 10, marginTop: 10, borderTop: "1px solid " + C.border, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" } },
+        React.createElement("span", { style: { color: C.slate, fontSize: FS.md } }, "Animations"),
+        React.createElement(RsaMotionPick, null)));
     return React.createElement("div", { className: "rs-wide rsa-fb rsa-hsw", style: { minHeight: "100dvh", background: C.bg, color: C.white } },
       pr.crestSheet,
       React.createElement("div", { className: "rsa-hs-app" }, side,
@@ -2844,6 +2848,11 @@
           React.createElement("div", { style: { fontSize: FS.xs, letterSpacing: 2, color: C.slateD, fontFamily: MONO, fontWeight: 700, marginBottom: 4 } }, "APPEARANCE"),
           React.createElement("div", { style: { fontSize: FS.sm, color: C.slate, lineHeight: 1.45 } }, "Light is easier to read in sunshine on the sideline. Kept on this device.")),
         React.createElement(SegPick, { label: "Appearance", opts: [["dark", "DARK"], ["light", "LIGHT"], ["auto", "PHONE"]], value: rsaThemePref(), onPick: function(v) { if (v !== rsaThemePref()) rsaSetTheme(v); } })),
+      React.createElement("div", { "data-motion-pick": "1", style: { marginTop: 12, padding: 16, borderRadius: RAD.xl, background: C.bgCard, border: "1px solid " + C.border, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } },
+        React.createElement("div", { style: { flex: "1 1 160px", minWidth: 0 } },
+          React.createElement("div", { style: { fontSize: FS.xs, letterSpacing: 2, color: C.slateD, fontFamily: MONO, fontWeight: 700, marginBottom: 4 } }, "ANIMATIONS"),
+          React.createElement("div", { style: { fontSize: FS.sm, color: C.slate, lineHeight: 1.45 } }, "Dashboards animate the first time each one opens. Off shows everything at once.")),
+        React.createElement(RsaMotionPick, null)),
       React.createElement("div", { style: { marginTop: 24, textAlign: "center", fontSize: FS.sm, color: C.slateD, fontFamily: MONO } }, "Signed in \xB7 data secured by row-level security"));
   }
 
@@ -5384,8 +5393,8 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     // With onPick, a number with events behind it is a button that lists them.
     function num(v, ev, side, col, right) {
       var st = { minWidth: 36, textAlign: right ? "right" : "left", fontFamily: MONO, fontWeight: 800, fontSize: main ? FS.md : FS.sm, color: inkText(col) };
-      if (!onPick || !ev || !ev.length) return React.createElement("span", { style: st }, h2hFmt(v, r));
-      return React.createElement("button", { onClick: function() { onPick(r.label, side, ev); }, "aria-label": r.label + ": see the " + ev.length + " events", style: Object.assign({}, st, { minHeight: 44, margin: "-14px " + (right ? "-8px -14px 0" : "0 -14px -8px"), padding: right ? "0 8px 0 0" : "0 0 0 8px", background: "none", border: "none", boxShadow: "none", cursor: "pointer", textDecoration: "underline dotted", textUnderlineOffset: 3 }) }, h2hFmt(v, r));
+      if (!onPick || !ev || !ev.length) return React.createElement("span", { style: st }, React.createElement(RsaCount, { text: h2hFmt(v, r) }));
+      return React.createElement("button", { onClick: function() { onPick(r.label, side, ev); }, "aria-label": r.label + ": see the " + ev.length + " events", style: Object.assign({}, st, { minHeight: 44, margin: "-14px " + (right ? "-8px -14px 0" : "0 -14px -8px"), padding: right ? "0 8px 0 0" : "0 0 0 8px", background: "none", border: "none", boxShadow: "none", cursor: "pointer", textDecoration: "underline dotted", textUnderlineOffset: 3 }) }, React.createElement(RsaCount, { text: h2hFmt(v, r) }));
     }
     return React.createElement("div", { style: { marginBottom: main ? 0 : 9 } },
       React.createElement("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 4 } },
@@ -12502,6 +12511,11 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       })),
       React.createElement("div", { dangerouslySetInnerHTML: { __html: reportHtml }, style: { padding: 0 } }));
     var isMatch = scope === "match";
+    // Motion plays the first time this match (or season view) and tab open in a session.
+    var animKey = (match && match.id ? "m:" + match.id : "s:" + (scope || "")) + ":" + dtab;
+    const animRef = useRef({ key: null, on: true });
+    if (animRef.current.key !== animKey) animRef.current = { key: animKey, on: rsaMotionOk() && !rsaSeenOnce(animKey) };
+    var animOn = animRef.current.on;
     (function() {
       var tcI = isMatch && match ? teamCols(club, null, club.name, match.opponent, !!match.scouting, match.id) : null;
       var usK = tcI && match.scouting ? tcI.usKit : null;
@@ -12523,7 +12537,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     var rc = win ? C.greenB : draw ? C.gold : C.red;
     // Season Read uses the fuller read once there are three or more games; otherwise the short notes.
     var readNotes = (!isMatch && dtab === "overview" && seasonRead(d, club.name || "They")) || d.notes || [];
-    return /* @__PURE__ */ React.createElement("div", { className: "rs-wide rsa-fb rsa-dash" },
+    return /* @__PURE__ */ React.createElement(RsaAnimCtx.Provider, { value: animOn }, React.createElement("div", { className: "rs-wide rsa-fb rsa-dash" + (animOn ? "" : " rsa-still"), "data-anim": animOn ? "1" : "0" },
     evPick && React.createElement(EventsSheet, { pick: evPick, match: match, close: function() { setEvPick(null); }, onWatch: onWatch, onPitch: onPitch }),
     isMatch && React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, margin: "0 0 12px" } },
       onBack ? React.createElement("button", { onClick: onBack, style: { display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", boxShadow: "none", color: C.slate, cursor: "pointer", fontSize: FS.md, margin: "-15px auto -15px 0", fontFamily: MONO, padding: "15px 0" } }, "\u2039 All matches") : React.createElement("span", { style: { marginRight: "auto" } }),
@@ -12819,7 +12833,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       var label = row[0], key = row[1], col = row[2];
       var b = d.bands[shotTeam][key];
       var pct = b.n ? Math.round(100 * b.s / b.n) : 0;
-      return /* @__PURE__ */ React.createElement("div", { key, style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: FS.sm, marginBottom: 4 } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.slate } }, label), /* @__PURE__ */ React.createElement("span", { style: { fontFamily: MONO } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.white, fontWeight: 700 } }, pct, "%"), " ", /* @__PURE__ */ React.createElement("span", { style: { color: C.slateD } }, "  ", b.s, "/", b.n))), /* @__PURE__ */ React.createElement("div", { style: { height: 8, background: C.field, borderRadius: RAD.sm, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("div", { className: "rsa-grow", style: { height: "100%", width: pct + "%", background: col, borderRadius: RAD.sm } })));
+      return /* @__PURE__ */ React.createElement("div", { key, style: { marginBottom: 12 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", justifyContent: "space-between", fontSize: FS.sm, marginBottom: 4 } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.slate } }, label), /* @__PURE__ */ React.createElement("span", { style: { fontFamily: MONO } }, /* @__PURE__ */ React.createElement("span", { style: { color: C.white, fontWeight: 700 } }, React.createElement(RsaCount, { text: pct + "%" })), " ", /* @__PURE__ */ React.createElement("span", { style: { color: C.slateD } }, "  ", b.s, "/", b.n))), /* @__PURE__ */ React.createElement("div", { style: { height: 8, background: C.field, borderRadius: RAD.sm, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("div", { className: "rsa-grow", style: { height: "100%", width: pct + "%", background: col, borderRadius: RAD.sm } })));
     }), /* @__PURE__ */ React.createElement("div", { style: { fontSize: FS.sm, color: C.slateD, fontFamily: MONO, marginTop: 2 } }, "scored / shots, by distance from goal"))),
     dtab === "defence" && (d._events || []).some(function(e) { return synOf(e).g === "Cards"; }) && React.createElement(Section, { title: "DISCIPLINE \u00b7 CARDS" }, React.createElement(CardsView, { evs: d._events, matches: d.matches, isMatch: scope === "match", usName: club.name || "Us", oppName: ON })),
     dtab === "other" && React.createElement(Section, { title: "OTHER EVENTS" }, React.createElement(OtherEventsView, { evs: d._events, matches: d.matches, isMatch: scope === "match", usName: club.name || "Us" }), React.createElement("div", { style: { fontSize: FS.xs, color: C.slateD, fontFamily: MONO, marginTop: 4, lineHeight: 1.5 } }, "EVENTS WITH NO VIEW OF THEIR OWN \u00b7 SAME NAMES GROUPED TOGETHER \u00b7 GREEN BAR AND FIRST NUMBER ARE YOURS")),
@@ -13076,7 +13090,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
             srcTable("opp", C.them, (ON || "OPPOSITION").toUpperCase()))
         )
       );
-    })());
+    })()));
   }
   function RefView({ matches, events, club }) {
     function fmtShortDate(x) {
@@ -13620,7 +13634,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
           React.createElement("g", { className: "rsa-sweep" }, arcs.map(function(a) {
             return React.createElement("circle", { key: a.s.label, cx: 70, cy: 70, r: R, fill: "none", stroke: _kcSegCol(a.s.label), strokeWidth: SW, strokeDasharray: a.len + " " + (CIRC - a.len), strokeDashoffset: -a.off, transform: "rotate(-90 70 70)" });
           })),
-          React.createElement("text", { x: 70, y: 72, textAnchor: "middle", dominantBaseline: "middle", fill: C.us, stroke: C.usSvg, strokeWidth: 2, paintOrder: "stroke", fontFamily: MONO, fontSize: 30, fontWeight: 800 }, d.us)),
+          React.createElement("text", { x: 70, y: 72, textAnchor: "middle", dominantBaseline: "middle", fill: C.us, stroke: C.usSvg, strokeWidth: 2, paintOrder: "stroke", fontFamily: MONO, fontSize: 30, fontWeight: 800 }, React.createElement(RsaCount, { text: d.us, tag: "tspan" }))),
         React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 14px", width: "100%", marginTop: 12 } },
           d.segs.map(function(s) {
             return React.createElement("div", { key: s.label, style: { display: "flex", alignItems: "center", gap: 7, minWidth: 0 } },
@@ -15057,13 +15071,30 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
   // A number (or text with numbers in it, such as 1-14 or 62%) that counts up from zero the first
   // time it shows, then simply follows its value. The text is set directly so React and the
   // count never fight over it.
-  function rsaMotionOk() { try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return true; } }
-  function RsaCount({ text }) {
-    const ref = useRef(null), first = useRef(true);
+  // Animations: on unless switched off on this device (Appearance) or the phone asks for less.
+  function rsaMotionPref() { try { return localStorage.getItem("rsa_motion") === "off" ? "off" : "on"; } catch (e) { return "on"; } }
+  function rsaMotionOk() { if (rsaMotionPref() === "off") return false; try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return true; } }
+  // Each dashboard view animates the first time it opens in a session, then shows at once.
+  var RSA_SEEN_MEM = {};
+  function rsaSeenOnce(key) {
+    var seen = RSA_SEEN_MEM;
+    try { seen = JSON.parse(sessionStorage.getItem("rsa_seen") || "{}") || {}; } catch (e) {}
+    var was = !!seen[key] || !!RSA_SEEN_MEM[key];
+    seen[key] = 1; RSA_SEEN_MEM[key] = 1;
+    try { sessionStorage.setItem("rsa_seen", JSON.stringify(seen)); } catch (e) {}
+    return was;
+  }
+  var RsaAnimCtx = React.createContext(false);
+  function RsaMotionPick() {
+    const [v, setV] = useState(rsaMotionPref());
+    return React.createElement(SegPick, { label: "Animations", opts: [["on", "ON"], ["off", "OFF"]], value: v, onPick: function(x) { try { localStorage.setItem("rsa_motion", x); } catch (e) {} setV(x); } });
+  }
+  function RsaCount({ text, tag }) {
+    const ref = useRef(null), first = useRef(true), anim = React.useContext(RsaAnimCtx);
     React.useLayoutEffect(function() {
       var el = ref.current, str = String(text == null ? "" : text), raf = 0;
       if (!el) return;
-      if (!first.current || !rsaMotionOk() || !/\d/.test(str)) { first.current = false; el.textContent = str; return; }
+      if (!first.current || !anim || !rsaMotionOk() || !/\d/.test(str)) { first.current = false; el.textContent = str; return; }
       first.current = false;
       var parts = str.split(/(\d+(?:\.\d+)?)/), t0 = null, dur = 700;
       var at = function(k) { return parts.map(function(p, i) { if (i % 2 === 0) return p; var dec = (p.split(".")[1] || "").length, o = (parseFloat(p) * k).toFixed(dec); return !dec && p.length > 1 && p.charAt(0) === "0" ? o.padStart(p.length, "0") : o; }).join(""); };
@@ -15072,7 +15103,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       raf = requestAnimationFrame(frame);
       return function() { cancelAnimationFrame(raf); el.textContent = str; };
     }, [text]);
-    return React.createElement("span", { ref: ref });
+    return React.createElement(tag || "span", { ref: ref });
   }
   function Section({ title, children }) {
     return /* @__PURE__ */ React.createElement("div", { className: "rsa-sec", style: { marginBottom: 28 } }, /* @__PURE__ */ React.createElement("div", { style: { fontSize: FS.sm, letterSpacing: 1.5, color: C.slate, fontFamily: MONO, marginBottom: 12, fontWeight: 600 } }, title), children);

@@ -1,25 +1,46 @@
 // Dashboard motion: opening a match, the score and top stats count up from zero and end on the
-// right numbers, the sections rise in and the momentum chart wipes in. With reduced motion asked
-// for, numbers show at once and nothing animates. Made-up data.
+// right numbers, the sections rise in and the momentum chart wipes in. The same match opened
+// again in the session shows at once. With reduced motion asked for, or Animations switched off,
+// numbers show at once and nothing animates. Made-up data.
 const L = require('./lib.js');
+const score = p => p.evaluate(() => document.querySelector('[data-fm="score"]').innerText.replace(/\s+/g, ' '));
+const anim = p => p.evaluate(() => { const g = el => el ? getComputedStyle(el).animationName : null; return { panel: g(document.querySelector('[data-fm="panel"] > *')), mom: g(document.querySelector('[data-momentum] svg')) }; });
 module.exports = async function(t) {
   for (const rm of ['no-preference', 'reduce']) {
     const r = await L.open({ fixtures: L.fixtures(), w: 390, h: 844, reducedMotion: rm }), p = r.page;
     await L.openLastMatch(p);
     await p.waitForSelector('[data-fm="score"]');
-    const early = await p.evaluate(() => document.querySelector('[data-fm="score"]').innerText.replace(/\s+/g, ' '));
+    const early = await score(p);
     await L.wait(p, 1600);
-    const late = await p.evaluate(() => document.querySelector('[data-fm="score"]').innerText.replace(/\s+/g, ' '));
-    const anim = await p.evaluate(() => { const g = el => el ? getComputedStyle(el).animationName : null; return { panel: g(document.querySelector('[data-fm="panel"] > *')), mom: g(document.querySelector('[data-momentum] svg')) }; });
+    const late = await score(p), a = await anim(p);
     t.ok(rm + ': final score shows both sides with totals', /\d+-\d\d \(\d+\).*\d+-\d\d \(\d+\)/.test(late), late);
     if (rm === 'no-preference') {
       t.ok('motion: score starts counting from zero', early !== late && /0-0\d|0-00/.test(early), early + ' -> ' + late);
-      t.eq('motion: sections rise in and the chart wipes in', anim, { panel: 'rsaUp', mom: 'rsaWipe' });
+      t.eq('motion: sections rise in and the chart wipes in', a, { panel: 'rsaUp', mom: 'rsaWipe' });
+      // Back to the list and into the same match: shown at once this time.
+      await L.clickTxt(p, 'All matches'); await L.wait(p, 500);
+      await p.evaluate(() => { const b = [...document.querySelectorAll('#root button')].find(x => /Rathnew/.test(x.innerText)); if (!b) throw new Error('no match row'); b.click(); });
+      await p.waitForSelector('[data-fm="score"]');
+      const again = await score(p), a2 = await anim(p);
+      t.eq('second visit: score shows its value at once', again, late);
+      t.eq('second visit: nothing animates', a2, { panel: 'none', mom: 'none' });
     } else {
       t.eq('reduced motion: score shows its value at once', early, late);
-      t.eq('reduced motion: nothing animates', anim, { panel: 'none', mom: 'none' });
+      t.eq('reduced motion: nothing animates', a, { panel: 'none', mom: 'none' });
     }
     t.eq(rm + ': no page errors', r.errors, []);
     await r.browser.close();
   }
+  // Animations switched off on the device: the first visit is still too.
+  const r = await L.open({ fixtures: L.fixtures(), w: 390, h: 844 }), p = r.page;
+  t.ok('Animations switch is beside Appearance', await p.evaluate(() => !!document.querySelector('[data-motion-pick]')));
+  await p.evaluate(() => { const b = [...document.querySelectorAll('[data-motion-pick] button')].find(x => x.innerText.trim() === 'OFF'); b.click(); });
+  t.eq('switch saves off on this device', await p.evaluate(() => localStorage.getItem('rsa_motion')), 'off');
+  await L.openLastMatch(p);
+  await p.waitForSelector('[data-fm="score"]');
+  const e2 = await score(p); await L.wait(p, 1200);
+  t.eq('animations off: score shows its value at once', e2, await score(p));
+  t.eq('animations off: nothing animates', await anim(p), { panel: 'none', mom: 'none' });
+  t.eq('animations off: no page errors', r.errors, []);
+  await r.browser.close();
 };
