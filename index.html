@@ -15086,15 +15086,14 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
   // Animations: on unless switched off on this device (Appearance) or the phone asks for less.
   function rsaMotionPref() { try { return localStorage.getItem("rsa_motion") === "off" ? "off" : "on"; } catch (e) { return "on"; } }
   function rsaMotionOk() { if (rsaMotionPref() === "off") return false; try { return !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return true; } }
-  // Each dashboard view animates the first time it opens in a session, then shows at once.
+  // Each view animates when it opens, then shows at once while you move about the app. Ten
+  // minutes after you last looked at it, it animates again. Kept in memory only, so a fresh
+  // start of the app always animates (an installed iPhone app can keep a session for days).
   var RSA_SEEN_MEM = {};
   function rsaSeenOnce(key) {
-    var seen = RSA_SEEN_MEM;
-    try { seen = JSON.parse(sessionStorage.getItem("rsa_seen") || "{}") || {}; } catch (e) {}
-    var was = !!seen[key] || !!RSA_SEEN_MEM[key];
-    seen[key] = 1; RSA_SEEN_MEM[key] = 1;
-    try { sessionStorage.setItem("rsa_seen", JSON.stringify(seen)); } catch (e) {}
-    return was;
+    var now = Date.now(), last = RSA_SEEN_MEM[key];
+    RSA_SEEN_MEM[key] = now;
+    return !!last && now - last < 600000;
   }
   var RsaAnimCtx = React.createContext(false);
   // For a screen of a component: true the first time this key opens in the session.

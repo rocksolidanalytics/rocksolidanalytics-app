@@ -243,6 +243,9 @@ carry `data-no-casc` so they never replay.
 Then: motion below the screen waits until it is scrolled to (`rsaReveal`, `rsaWhenSeen`,
 IntersectionObserver), so on a phone the cards, charts, bars and count-ups further down play as
 they come into view rather than unseen.
+Then: "once per session" changed to "again after 10 minutes away" (`rsaSeenOnce`, memory only).
+An installed iPhone app keeps its session for days, so the season dashboard, once seen, had
+stopped animating altogether.
 
 ## Done 2026-12-16
 

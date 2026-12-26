@@ -33,6 +33,12 @@ module.exports = async function(t) {
       const again = await score(p), a2 = await anim(p);
       t.eq('second visit: score shows its value at once', again, late);
       t.eq('second visit: nothing animates', a2, { panel: 'none', mom: 'none' });
+      // Eleven minutes later the same match animates again.
+      await p.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 11 * 60000; });
+      await L.clickTxt(p, 'All matches'); await L.wait(p, 500);
+      await p.evaluate(() => { const b = [...document.querySelectorAll('#root button')].find(x => /Rathnew/.test(x.innerText)); b.click(); });
+      await p.waitForSelector('[data-fm="score"]');
+      t.eq('after 10 minutes away: animates again', (await anim(p)).panel, 'rsaUp');
     } else {
       t.eq('reduced motion: score shows its value at once', early, late);
       t.eq('reduced motion: nothing animates', a, { panel: 'none', mom: 'none' });
