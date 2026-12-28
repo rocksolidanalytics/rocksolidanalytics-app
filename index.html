@@ -2167,6 +2167,62 @@
       }));
   }
 
+  // Reminders on this phone: the session plan 4 hours before a session and a nudge to check in
+  // an hour after it ends (sent by the training-reminders function, shown by sw.js). An iPhone
+  // can only get them once the app is on the Home Screen and opened from there.
+  function trB64(s) { var p = "=".repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+  function TrReminders({ club }) {
+    var ok = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const [st, setSt] = useState(ok ? "checking" : "none");
+    const [busy, setBusy] = useState(false);
+    const [msg, setMsg] = useState("");
+    useEffect(function() {
+      if (!ok) return;
+      if (Notification.permission === "denied") { setSt("denied"); return; }
+      navigator.serviceWorker.getRegistration().then(function(reg) { return reg ? reg.pushManager.getSubscription() : null; })
+        .then(function(sub) { setSt(sub && Notification.permission === "granted" ? "on" : "off"); }).catch(function() { setSt("off"); });
+    }, []);
+    async function trRemOn() {
+      setBusy(true); setMsg("");
+      try {
+        var perm = await Notification.requestPermission();
+        if (perm !== "granted") { setSt(perm === "denied" ? "denied" : "off"); setBusy(false); return; }
+        var reg = await navigator.serviceWorker.register("sw.js");
+        await navigator.serviceWorker.ready;
+        var k = await fetch(SUPABASE_URL + "/functions/v1/training-reminders").then(function(r) { return r.json(); });
+        if (!k || !k.publicKey) throw new Error("no key");
+        var sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: trB64(k.publicKey) }));
+        var j = sub.toJSON();
+        var r = await db.from("push_subscriptions").upsert({ endpoint: j.endpoint, club_id: club.id, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: "endpoint" });
+        if (r.error) throw new Error(r.error.message);
+        setSt("on");
+      } catch (e) { setMsg("Reminders could not be turned on. Try again in a moment."); }
+      setBusy(false);
+    }
+    async function trRemOff() {
+      setBusy(true); setMsg("");
+      try {
+        var reg = await navigator.serviceWorker.getRegistration(), sub = reg ? await reg.pushManager.getSubscription() : null;
+        if (sub) { await db.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+        setSt("off");
+      } catch (e) { setMsg("Reminders could not be turned off. Try again in a moment."); }
+      setBusy(false);
+    }
+    if (st === "checking") return null;
+    var txt = st === "on" ? "On for this phone: the session plan 4 hours before training, and a nudge to check in an hour after."
+      : st === "off" ? "Get the session plan 4 hours before training and a nudge to check in afterwards."
+      : st === "denied" ? "Notifications are blocked for this app. Allow them in your phone settings, then come back here."
+      : ios ? "To get reminders on an iPhone, add the app to your Home Screen first (Share, then Add to Home Screen) and open it from there."
+      : "This browser cannot show reminders.";
+    return React.createElement("div", { "data-tr-reminders": st, style: trCardS() },
+      React.createElement("div", { style: trLabS() }, "REMINDERS"),
+      React.createElement("div", { style: { color: C.slate, fontSize: FS.md } }, txt),
+      st === "off" && React.createElement("button", { disabled: busy, onClick: trRemOn, style: trGoS() }, busy ? "Turning on\u2026" : "Turn on reminders"),
+      st === "on" && React.createElement("button", { disabled: busy, onClick: trRemOff, style: Object.assign({}, trBtn(false), { alignSelf: "flex-start" }) }, busy ? "Turning off\u2026" : "Turn off"),
+      msg && React.createElement("div", { style: { color: C.red, fontSize: FS.sm } }, msg));
+  }
+
   // The player side: tonight, the check-in after training, and their own season.
   function TrainingPlayer({ club, back }) {
     const [d, setD] = useState(null);
@@ -2263,6 +2319,7 @@
         done.slice(0, 12).map(function(s) { var c = myC(s.id), lab = trStatusOf(c && c.status);
           return React.createElement("div", { key: s.id, style: { display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 0", borderTop: "1px solid " + C.border, fontSize: FS.md } }, React.createElement("span", null, trDay(s.starts_at)), trPill(lab[0] + (c && c.reason ? " \u00b7 " + c.reason : c && c.area ? " \u00b7 " + c.area : ""), lab[1])); })));
     }
+    if (tab === "tonight") body.push(React.createElement(TrReminders, { key: "rem", club: club }));
     return trPage("Training", d.player.name + " \u00b7 " + club.name, back, wrap(body));
   }
 
@@ -2661,6 +2718,12 @@
   function Home({ club, onSignOut, onImport, onGameFilm, onLineups, onStats, lastMatch, onLastMatch, onNewMatch, onVideoHub, onTemplate, onLive, onTactic, onHelp, onSquad, onLivePad, onResume, resumeMatch, matchCount, role, onPitchMap, onOpposition, onClub, onTraining }) {
     const [hact, setHact] = useState(null);
     var homeAnim = useRsaAnim("home:" + (club && club.id));
+    // A tapped training reminder opens the app at ?go=training: straight to Training.
+    useEffect(function() {
+      if (!onTraining || !/[?&]go=training/.test(window.location.search)) return;
+      try { history.replaceState(null, "", window.location.pathname + window.location.hash); } catch (e) {}
+      onTraining();
+    }, []);
     useRsaReveal(homeAnim);
     // An iPad (either way up) or a computer gets the sidebar home (HomeShell); a phone keeps the
     // tiles, held sideways too (wide but short).

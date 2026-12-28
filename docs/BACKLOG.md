@@ -222,6 +222,17 @@ covering it; the video narrows to fit, and the bottom strip steps aside while th
 (the panel has the same seek buttons, half marks and Finish & save). iPads keep the overlay.
 Test: `tools/e2e/test_ipad_video.js`.
 
+**Training reminders (web push).** A player turns them on from Training (REMINDERS card, tonight
+tab): the session plan 4 hours before a session whose plan is shared, and a check-in nudge 1 hour
+after it ends to players who have not checked in. Once each per session (`plan_reminded_at`,
+`checkin_reminded_at` on training_sessions). Server: the `training-reminders` function (GET gives
+the public key; POST runs a sweep), called every 15 minutes by pg_cron through pg_net; it makes
+its own sending keys on first use and keeps them in `push_keys` (RLS, no policies). Phones are in
+`push_subscriptions` (own rows only). `sw.js` shows the notification; a tap opens `?go=training`.
+An iPhone needs the app on its Home Screen (iOS 16.4 or later), and the card says so. Not yet
+seen on a real phone: check with a test session. Migration:
+supabase/migrations/20261228_training_reminders.sql. Test: `tools/e2e/test_training_reminders.js`.
+
 ## Done 2026-12-25
 
 **Dashboard motion.** From the motion mock-up. When a dashboard tab opens, its sections rise in
