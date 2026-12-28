@@ -12625,6 +12625,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
     evPick && React.createElement(EventsSheet, { pick: evPick, match: match, close: function() { setEvPick(null); }, onWatch: onWatch, onPitch: onPitch }),
     isMatch && React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 10, margin: "0 0 12px" } },
       onBack ? React.createElement("button", { onClick: onBack, style: { display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", boxShadow: "none", color: C.slate, cursor: "pointer", fontSize: FS.md, margin: "-15px auto -15px 0", fontFamily: MONO, padding: "15px 0" } }, "\u2039 All matches") : React.createElement("span", { style: { marginRight: "auto" } }),
+      d.callouts && match && React.createElement("button", { onClick: function() { rsaShareMatchCard(club, match, d.callouts, (d._events || []).filter(function(e) { return e.match_id === match.id; }), oppName || match.opponent); }, "data-share-card": "1", "aria-label": "Share the result as a picture", style: { minHeight: 44, margin: "-9px 0", padding: 0, flexShrink: 0, background: "none", border: "none", boxShadow: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", verticalAlign: "middle" } }, React.createElement("span", { style: { border: "1px solid " + C.greenB, color: C.greenB, borderRadius: RAD.md, padding: "6px 10px", fontSize: FS.sm, fontWeight: 700 } }, "Share")),
       React.createElement("button", { onClick: exportCSV, style: { minHeight: 44, margin: "-9px 0", padding: 0, flexShrink: 0, background: "none", border: "none", boxShadow: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", verticalAlign: "middle" } }, React.createElement("span", { style: { border: "1px solid " + C.slate, color: C.slate, borderRadius: RAD.md, padding: "6px 10px", fontSize: FS.sm, fontWeight: 700 } }, "CSV")),
       React.createElement("button", { onClick: exportMatchReport, style: { minHeight: 44, margin: "-9px 0", padding: 0, flexShrink: 0, background: "none", border: "none", boxShadow: "none", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", verticalAlign: "middle" } }, React.createElement("span", { style: { background: C.acc + ALPHA.mid, border: "1px solid " + C.accL, color: C.accL, borderRadius: RAD.md, padding: "6px 12px", fontSize: FS.sm, fontWeight: 800 } }, "\u21E5 Export"))),
     // The match clips and its pitch map open on this match, and their back button returns here.
@@ -14274,6 +14275,90 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
   // Match overview in the FotMob style: the two teams either side of the score with their
   // scorers, then the momentum chart (mid), then the top stats as rows with the leading figure
   // in a pill of that team colour, then where the ball was lost.
+  // Share a match as a picture (1080 x 1350, the shape WhatsApp and Instagram show whole): the
+  // score, the scorers on each side and the top stats, in the club colour. Drawn on a canvas, then
+  // handed to the phone share sheet, or saved as a file where there is no share sheet.
+  function rsaMatchCardCanvas(club, match, kc, evs, oppName) {
+    var W = 1080, H = 1350, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var x = cv.getContext("2d"), F = "Figtree, system-ui, -apple-system, sans-serif";
+    var us = kitTone(clubKit(club)) || "#34C967", them = "#F0C040", ink = "#FFFFFF", dim = "#9CA3AF", line = "#26262B";
+    var tot = function(o) { return o.g * 3 + o.p; };
+    var font = function(w, px) { x.font = w + " " + px + "px " + F; };
+    var fit = function(t, w, px, max) { font(w, px); while (px > 20 && x.measureText(t).width > max) { px -= 2; font(w, px); } return px; };
+    x.fillStyle = "#0A0A0D"; x.fillRect(0, 0, W, H);
+    x.fillStyle = us; x.fillRect(0, 0, W, 16);
+    x.textBaseline = "alphabetic"; x.textAlign = "center";
+    var d = match.date ? new Date(match.date + "T12:00:00").toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "";
+    font(700, 30); x.fillStyle = dim; x.fillText([match.competition || "", d].filter(Boolean).join("  \u00b7  ").toUpperCase(), W / 2, 92);
+    // Score: each side in its own column.
+    var cols = [[W * 0.27, club.name || "Us", kc.score.us, us], [W * 0.73, oppName || "Opposition", kc.score.opp, them]];
+    var win = tot(kc.score.us) - tot(kc.score.opp);
+    cols.forEach(function(c) {
+      fit(c[1], 800, 46, 400); x.fillStyle = ink; x.fillText(c[1], c[0], 196);
+      x.fillStyle = c[3]; x.fillRect(c[0] - 40, 218, 80, 6);
+      font(800, 132); x.fillStyle = ink; x.fillText(fmtScoreGP(c[2]), c[0], 370);
+      font(600, 38); x.fillStyle = dim; x.fillText("(" + tot(c[2]) + ")", c[0], 424);
+    });
+    font(800, 34); x.fillStyle = dim; x.fillText(match.status === "final" || !match.status ? "FT" : "LIVE", W / 2, 330);
+    font(800, 30); x.fillStyle = win > 0 ? "#34C967" : win < 0 ? "#E5675C" : them;
+    x.fillText(win > 0 ? "WIN" : win < 0 ? "DEFEAT" : "DRAW", W / 2, 372);
+    // Scorers, up to six a side.
+    var opMap = {}, opList = [];
+    (evs || []).forEach(function(e) { var v = e.score || 0, nm = String(e.player || "").trim(); if (e.team !== "opp" || v <= 0 || !nm) return; if (!opMap[nm]) { opMap[nm] = { name: nm, g: 0, p: 0 }; opList.push(opMap[nm]); } if (v === 3) opMap[nm].g++; else opMap[nm].p += v; });
+    opList.sort(function(a, b) { return tot(b) - tot(a); });
+    var named = function(l) { return l.filter(function(p) { return p.name && !/^unknown$/i.test(p.name); }).slice(0, 5); };
+    var lists = [named(kc.scorers || []), named(opList)], y0 = 500, rows = Math.max(lists[0].length, lists[1].length);
+    x.fillStyle = line; x.fillRect(80, y0 - 40, W - 160, 2);
+    lists.forEach(function(l, k) {
+      var left = k === 0 ? 90 : W / 2 + 40, right = k === 0 ? W / 2 - 40 : W - 90;
+      if (!l.length) { x.textAlign = "left"; font(600, 28); x.fillStyle = dim; x.fillText("No scorers named", left, y0 + 20); }
+      l.forEach(function(p, i) {
+        var y = y0 + 20 + i * 48;
+        x.textAlign = "left"; x.fillStyle = ink; fit(p.name, 600, 30, right - left - 110); x.fillText(p.name, left, y);
+        x.textAlign = "right"; font(800, 30); x.fillStyle = k === 0 ? us : them; x.fillText(fmtScoreGP(p), right, y);
+      });
+    });
+    // Top stats as head-to-head bars.
+    var y = y0 + 20 + rows * 48 + 40;
+    x.fillStyle = line; x.fillRect(80, y - 30, W - 160, 2);
+    x.textAlign = "center"; font(800, 28); x.fillStyle = dim; x.fillText("TOP STATS", W / 2, y + 16); y += 70;
+    var stats = (kc.cards || []).filter(function(c) { return c.tagged; }).slice(0, 5);
+    var step = Math.min(86, Math.floor((H - 130 - y) / Math.max(1, stats.length)));
+    stats.forEach(function(c) {
+      var lab = c.key === "restarts" ? RESTART() + "s won" : _KC_NAME[c.key] || c.key, u = _kcFig(c, "us"), o = _kcFig(c, "opp");
+      var nu = parseFloat(u) || 0, no = parseFloat(o) || 0, share = nu + no > 0 ? nu / (nu + no) : 0.5;
+      x.textAlign = "left"; font(800, 36); x.fillStyle = ink; x.fillText(u, 90, y);
+      x.textAlign = "right"; x.fillText(o, W - 90, y);
+      x.textAlign = "center"; font(600, 30); x.fillStyle = ink; x.fillText(lab, W / 2, y);
+      var bw = W - 180, by = y + 18, mid = 90 + bw * share;
+      x.fillStyle = us; x.fillRect(90, by, Math.max(0, mid - 90 - 3), 10);
+      x.fillStyle = them; x.fillRect(mid + 3, by, Math.max(0, 90 + bw - mid - 3), 10);
+      y += step;
+    });
+    // Footer.
+    x.fillStyle = line; x.fillRect(0, H - 96, W, 2);
+    font(800, 30); var a1 = "Rock Solid ", w1 = x.measureText(a1).width, w2 = x.measureText("Analytics").width;
+    x.textAlign = "left"; x.fillStyle = ink; x.fillText(a1, (W - w1 - w2) / 2, H - 38);
+    x.fillStyle = "#34C967"; x.fillText("Analytics", (W - w1 - w2) / 2 + w1, H - 38);
+    return cv;
+  }
+  async function rsaShareMatchCard(club, match, kc, evs, oppName) {
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+    var cv = rsaMatchCardCanvas(club, match, kc, evs, oppName);
+    var blob = await new Promise(function(res) { cv.toBlob(res, "image/png"); });
+    if (!blob) return "error";
+    var name = ((club.name || "Us") + " v " + (oppName || "Opposition")).replace(/[^A-Za-z0-9 ]+/g, "").trim().replace(/\s+/g, "-") + ".png";
+    var file = null;
+    try { file = new File([blob], name, { type: "image/png" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: (club.name || "Us") + " v " + (oppName || "Opposition") }); return "shared"; }
+      catch (e) { return e && e.name === "AbortError" ? "cancelled" : "error"; }
+    }
+    var a = document.createElement("a"), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 4000);
+    return "saved";
+  }
   function KeyCalloutsPanel({ kc, usName, oppName, clock, club, match, evs, mid }) {
     var gp = fmtScoreGP, tot = function(o) { return o.g * 3 + o.p; };
     // Their scorers come from the same events (the callouts keep ours only); unnamed are left out.

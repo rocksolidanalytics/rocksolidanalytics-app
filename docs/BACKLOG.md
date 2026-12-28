@@ -233,6 +233,13 @@ An iPhone needs the app on its Home Screen (iOS 16.4 or later), and the card say
 seen on a real phone: check with a test session. Migration:
 supabase/migrations/20261228_training_reminders.sql. Test: `tools/e2e/test_training_reminders.js`.
 
+**Share a match as a picture.** A Share button beside CSV and Export on a match draws a
+1080 x 1350 PNG on a canvas (`rsaMatchCardCanvas`): competition and date, both scores with
+totals and the result, up to five named scorers a side, and the top five tagged stats as
+head-to-head bars in the club colour against gold. Phones get the share sheet
+(`navigator.share` with the file, so straight into WhatsApp); a computer saves the file.
+Test: `tools/e2e/test_share_card.js`. Next could be a player scorecard card.
+
 ## Done 2026-12-25
 
 **Dashboard motion.** From the motion mock-up. When a dashboard tab opens, its sections rise in
