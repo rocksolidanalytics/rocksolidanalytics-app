@@ -35,6 +35,11 @@ module.exports = async function(t) {
   await L.videoTagger(dsk.page, 'Mayo');
   t.ok('computer, wide window: the larger video layout', await dsk.page.evaluate(() => !!document.querySelector('#root .rsa-vtl')));
   await L.shot(dsk.page, 'desktop_video');
+  // Tags panel open on a computer: a column of its own, every event button still in view.
+  await L.clickTxt(dsk.page, 'Tags$'); await L.wait(dsk.page, 600);
+  const lay = await dsk.page.evaluate(() => { const d = document.querySelector('#root .rsa-vtl-dock').getBoundingClientRect(), c = document.querySelector('#root .rsa-vtl-colr').getBoundingClientRect(), v = document.querySelector('#root .rsa-vtl-vid').getBoundingClientRect(), st = document.querySelector('#root .rsa-vtl-strip'); return { colBeforeDock: c.right <= d.left + 1, vidBeforeCol: v.right <= c.left + 1, stripHidden: !st || getComputedStyle(st).display === 'none', finish: [...document.querySelectorAll('#root .rsa-vtl-dock button')].some(b => /Finish/.test(b.innerText)) }; });
+  t.eq('computer: tags panel sits beside the event buttons', lay, { colBeforeDock: true, vidBeforeCol: true, stripHidden: true, finish: true });
+  await L.shot(dsk.page, 'desktop_video_tags');
   t.eq('computer: no page errors', dsk.errors, []);
   await dsk.browser.close();
   const q = await L.open({ fixtures: f, w: 844, h: 390, touch: true });

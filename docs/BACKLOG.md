@@ -137,13 +137,6 @@ player ratings).
 - Kits: pitch map and dashboard dots in team colours.
 
 **App and tagging**
-- Desktop and wide-screen video tagger needs a proper layout (Tadhg 2026-10-25, screenshot
-  at about 1280 wide). With the dock open the right event column is hidden behind it, so only
-  half the events show; the left column stretches 4 events to huge buttons with tiny labels;
-  the bottom strip runs under the dock and Finish & save overlaps it; the video leaves a lot
-  of black space. Ideas: cap button height and grow the label, put the dock beside the right
-  column rather than over it (or move the right column next to the left when the dock is
-  open), keep the strip within the video width, and use the spare height for a bigger video.
 - Opposition starting order in the taggers' opposition grid (still 1 to 15 plus subs).
 - Help assistant: the `support-agent` function is not deployed, so Help always falls back.
 - Team sheet reader: optionally capture marks such as asterisks; optional stronger model for
@@ -220,6 +213,14 @@ columns. Wide screens now go up to 1200px.
 
 **Still to look at:** the opposition team page, match lists, Game film list, the video
 tagger in landscape, and button sizes in the live tagger on a big screen.
+
+## Done 2026-12-28
+
+**Video tagger on a laptop or computer (1200 px and wider).** With the tags panel open it now
+takes a column of its own (`min(32vw, 440px)`) beside the right event column instead of
+covering it; the video narrows to fit, and the bottom strip steps aside while the panel is open
+(the panel has the same seek buttons, half marks and Finish & save). iPads keep the overlay.
+Test: `tools/e2e/test_ipad_video.js`.
 
 ## Done 2026-12-25
 

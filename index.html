@@ -90,6 +90,15 @@
   .rsa-vtl .rsa-vtl-pitch span,.rsa-vtl .rsa-vtl-pitch button{font-size:14px!important}
   .rsa-vtl .rsa-vtl-vid{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
   .rsa-vtl.rsa-vtl-open .rsa-vtl-strip{right:calc(min(48vw,520px) + 6px)!important}
+  /* Laptop and computer: the tags panel takes a column of its own beside the event buttons
+     instead of covering them. The video narrows to fit, and the bottom strip steps aside while
+     the panel is open, as the panel carries the same seek buttons, half marks and save. */
+  @media (min-width: 1200px){
+    .rsa-vtl .rsa-vtl-dock{width:min(32vw,440px)!important}
+    .rsa-vtl.rsa-vtl-open .rsa-vtl-colr{right:min(32vw,440px)!important}
+    .rsa-vtl.rsa-vtl-open .rsa-vtl-vid{right:calc(min(32vw,440px) + clamp(92px, 11vw, 150px))!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+    .rsa-vtl.rsa-vtl-open .rsa-vtl-strip{display:none!important}
+  }
   /* Home on an iPad or computer (HomeShell): sidebar, middle column, season column. Upright iPad:
      the sidebar keeps its icons only and the season column moves under the middle. */
   #root > div.rs-wide.rsa-hsw{max-width:none!important;box-shadow:none!important}
@@ -10757,7 +10766,7 @@ function fShots(list, pl){ return (pl && pl !== "all") ? (list || []).filter(fun
       // Buttons stretch to fill the column. On a short phone they go down to 28px so eight fit,
       // and the column scrolls if a club has more events than that.
       function col(list, side) {
-        return React.createElement("div", { key: side, style: Object.assign({ position: "absolute", top: 58, bottom: "calc(16px + env(safe-area-inset-bottom, 0px))", width: LCOL, zIndex: 2, display: "flex", flexDirection: "column", gap: 4, padding: "0 6px", boxSizing: "border-box", overflowY: "auto" }, side === "l" ? { left: 0 } : { right: 0 }) }, list.map(function(ev) {
+        return React.createElement("div", { key: side, style: Object.assign({ position: "absolute", top: 58, bottom: "calc(16px + env(safe-area-inset-bottom, 0px))", width: LCOL, zIndex: 2, display: "flex", flexDirection: "column", gap: 4, padding: "0 6px", boxSizing: "border-box", overflowY: "auto" }, side === "l" ? { left: 0 } : { right: 0 }), className: "rsa-vtl-col" + side }, list.map(function(ev) {
           var on2 = t.ev && t.ev.id === ev.id;
           return React.createElement("button", { key: ev.id, className: "rsa-vtl-ev", onClick: function() { onEventTap(ev); }, style: { flex: "1 0 auto", minHeight: 28, padding: "2px 4px", borderRadius: RAD.md, cursor: "pointer", fontSize: 10.5, fontWeight: 800, lineHeight: 1.15, background: on2 ? tcE : C.bgCard, border: "1px " + (ev.custom ? "dashed" : "solid") + " " + (on2 ? tcE : C.border), color: on2 ? C.bg : C.white } }, ev.l, on2 && React.createElement("div", { style: { fontSize: 8, marginTop: 2 } }, t.team === "h" ? teamTag(nmH, nmA) : teamTag(nmA, nmH), " \u00b7 TAP AGAIN = SWITCH"));
         }));
