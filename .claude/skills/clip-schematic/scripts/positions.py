@@ -92,5 +92,5 @@ for t in KT:
         col=(0,255,255) if k is not None else (128,128,128)
         cv2.rectangle(f,(x1,y1),(x2,y2),col,1)
         cv2.putText(f,tag,(x1-4,y1-4),0,0.35,col,1,cv2.LINE_AA); cv2.putText(f,'%.0f,%.0f'%tuple(p),(x1-4,y2+11),0,0.35,col,1,cv2.LINE_AA)
-    cv2.imwrite(os.path.join(WD,'review_%.1f.jpg'%t),f)
+    cv2.imwrite(os.path.join(WD,'review_%gs.jpg'%t),f)
 print('players in draft:',collections.Counter(p['team'] for p in players),' set aside on sidelines/end line:',len(edge_people)); print('wrote',os.path.join(WD,'draft_spec.json'))

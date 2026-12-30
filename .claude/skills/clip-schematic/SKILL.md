@@ -28,6 +28,23 @@ judge what is right and fix what is wrong. The scripts do the measuring.
 - Read the play before naming it. One test clip that looked like a kickout was really an attack
   ending in a keeper save.
 
+## The rules a map must obey (football kickouts, 2025 changes kept for 2026; confirmed by the user)
+
+A map that breaks these is wrong however good the tracking is. `check_rules.py` enforces them, and
+`render.py` refuses to render a kickout spec that fails.
+1. **The kickout is taken from the centre of the 20m line.** At the kick, the keeper and ball are at
+   (20, width/2). Never take the spot from tracking.
+2. **The ball must travel beyond the 20m line and the 40m arc** (radius 40, centred on the goal)
+   before a team-mate can play it. The landing is never inside the arc.
+3. **Every other player is at least 13 m from the keeper when he kicks.** Players **may** stand inside
+   the 40m arc and behind the 20m line if they are 13 m away.
+4. **Each team keeps at least 4 in its own half** (the keeper may count) **and at least 3 outfield
+   players in the opposition half.** If the camera cannot see a half, show the players this rule
+   puts there as faint out-of-shot markers (`"estimated": true`) just past halfway, never as solid dots.
+
+Every map draws the 40m arc, the D and halfway (when in range). If the user names other rules,
+add them here and to `check_rules.py`.
+
 ## Hard-won lessons
 
 1. **Eyeballing positions off the raw frame is not good enough.** In a test against measured
@@ -63,7 +80,8 @@ judge what is right and fix what is wrong. The scripts do the measuring.
 python3 -c "import ultralytics, cv2, scipy, PIL" 2>/dev/null || pip install -q ultralytics opencv-python-headless scipy pillow
 which ffmpeg
 ```
-Work in the scratchpad, using one work directory per clip, and keep the scripts there too.
+Work in the scratchpad, using one work directory per clip. **First copy the clip into that work
+directory** and use the copy: the uploads folder can be refreshed mid-session.
 `track.py` downloads `yolov8s.pt`, about 22 MB, into the current directory on its first run.
 **Never commit clips, outputs, club names or player names: this repository is public.** Send results
 with SendUserFile.
@@ -135,8 +153,15 @@ fragments and subs near the far sideline. Edit `draft_spec.json` into `spec.json
 - **add the keeper.** The detector usually misses him. Read his position off a review image, against
   the drawn lines, and keep it steady;
 - remove jitter: if a player moved less than about 2 m between keyframes, copy the same position;
-- add the ball path, a kick delivery `event` (dashed line from the spot to the landing), an
-  `attack_label`, the phases, the title and the `stills`, and delete `set_aside_edge_people`;
+- for a kickout, make the kick moment one of the keyframe times. Add
+  `"set_piece": {"type": "kickout", "t": <kick s>, "team": "<kicking team>"}`, the kick delivery
+  `event` from the 20m spot to the landing, and the ball path;
+- set `direction` (`"away"` for a kickout, `"toward"` for an attack on the goal shown) and
+  `direction_label`, plus the phases, title and `stills`; delete `set_aside_edge_people`;
+- run `python3 $S/check_rules.py $WD/spec.json`. `--fix` snaps the keeper and kick to the spot
+  and pushes anyone inside 13 m out to 13.5 m. Read each printed move and check that it makes sense.
+  A landing inside the 40m arc is an error to resolve by looking at the clip again. For the
+  players-in-each-half rule, add out-of-shot markers for players the rule forces into an unseen half;
 - if the user gives match data, such as the kickout landing or the shot location, use it for the
   ball and outcome.
 
@@ -148,6 +173,7 @@ A player known at only one keyframe is shown for `hold` seconds (default 0.8) ei
 python3 $S/render.py $WD/spec.json $WD/out.mp4
 ```
 Open the stills it writes (`out_<t>s.png`) and compare each one with the video beside it. Check:
+- the kickout rules above are visibly true at the kick still;
 - the right number of players per team;
 - each dot is on the right side of the nearest line and of its marker;
 - the keeper is steady;
@@ -169,12 +195,14 @@ Send the mp4 and one or two stills, using SendUserFile. In a few lines, tell the
   "video": "/path/clip.mp4",
   "title": "Kickout set-up",
   "subtitle": "schematic · positions from pitch lines",
-  "attack_label": "← BLUE ATTACKING",
+  "direction": "away", "direction_label": "Kickout",
+  "set_piece": {"type": "kickout", "t": 9.05, "team": "White"},
   "pitch": {"length": 145, "width": 88, "goal_side": "left", "xmax": 74},
   "teams": {"Blue": {"draw": "#3b82f6"}, "White": {"draw": "#f6f7f5"},
             "White GK": {"draw": "#f5a532", "keeper": true}},
   "times": [0, 5, 9, 11.5],
-  "players": [{"id": "B11", "team": "Blue", "label": "11", "path": [[48,52],[46,50],null,[32,44]]}],
+  "players": [{"id": "B11", "team": "Blue", "label": "11", "path": [[48,52],[46,50],null,[32,44]]},
+              {"id": "W_far1", "team": "White", "estimated": true, "path": [[77,40],[77,40],null,null]}],
   "ball": [[56,72],[50,68],[43,70],[38,64]],
   "phases": [[0, "SET-UP", "#6ebef0"], [9.0, "KICKOUT", "#f5c542"], [10.4, "CONTEST", "#f0786e"]],
   "events": [{"t": 9.0, "dur": 1.4, "from": [20,44], "to": [69,63], "label": "Approx. landing"}],
@@ -183,7 +211,10 @@ Send the mp4 and one or two stills, using SendUserFile. In a few lines, tell the
 ```
 - **Paths:** each `path` has one entry per `times` value. `null` hides the player for that keyframe
   gap. `ball` can be `null`.
-- **`goal_side`:** the side of the video the goal is on. The map mirrors to match it.
+- **`goal_side`:** the side of the video the goal is on. The map mirrors to match it, and the
+  `direction` arrow follows. Do not hand-write arrows.
+- **`estimated: true`** draws a faint ring labelled "Out of shot": for players placed by a rule or
+  from memory, never seen at that moment.
 - **`xmax`:** how much of the pitch to draw, in metres from the goal; 74 is about half a pitch.
 - **Colours used so far:** blue `#3b82f6`, white `#f6f7f5`, keeper orange `#f5a532`. Phase colours:
   set-up and build-up `#6ebef0`, kickout and turnover `#f5c542`, contest and attack `#f0786e`,
@@ -203,4 +234,5 @@ An example spec, positioned by eye, is in `examples/attack_by_eye.json`.
 | `track.py` | YOLOv8 + ByteTrack people and ball detection with shirt colour (`tracks.json`) |
 | `colours.py` | clusters kit colours and shows sample crops |
 | `positions.py` | pitch positions per track, review images and `draft_spec.json` |
+| `check_rules.py` | kickout rules check, with `--fix` for safe snaps (render runs it too) |
 | `render.py` | the side-by-side video and stills from a spec |

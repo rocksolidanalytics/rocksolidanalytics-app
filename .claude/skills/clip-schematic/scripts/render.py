@@ -10,6 +10,11 @@ null a player is shown for "hold" seconds (default 0.8) either side of the keyfr
 import sys,os,subprocess,cv2,numpy as np,json
 from PIL import Image,ImageDraw,ImageFont
 S_=json.load(open(sys.argv[1])); OUT=sys.argv[2]
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import check_rules
+_e,_n=check_rules.check(json.loads(json.dumps(S_)))
+for n in _n: print('note:',n)
+for e in _e: print('ERROR:',e)
+if _e and '--force' not in sys.argv: sys.exit('rules check failed: fix the spec (python3 check_rules.py SPEC --fix helps) or pass --force')
 cap=cv2.VideoCapture(S_['video']); FPS=cap.get(cv2.CAP_PROP_FPS); N=int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 P=S_['pitch']; W=float(P['width']); GY=W/2; XMAX=float(P.get('xmax',74)); RIGHT=P.get('goal_side','left')=='right'
 TK=[float(t) for t in S_['times']]
@@ -41,10 +46,21 @@ def base():
     d.line([mp((0,W)),mp((XMAX,W))],fill=LN,width=3*SS); d.line([mp((0,0)),mp((XMAX,0))],fill=LN,width=3*SS)
     for dep,hw in ((4.5,7),(13,9.5)):
         a=mp((0,GY+hw)); b=mp((dep,GY-hw)); d.rectangle([min(a[0],b[0]),a[1],max(a[0],b[0]),b[1]],outline=LN,width=2*SS)
+    # 40m arc (two-point line; a kickout must clear it), centred on the goal
+    gx_,gy_=mp((0,GY)); r=40*S; d.arc([gx_-r,gy_-r,gx_+r,gy_+r],90 if RIGHT else 270,270 if RIGHT else 90,fill=LN,width=2*SS)
+    ax,ay=mp((40,GY)); w=d.textlength('40m',font=fM(11)); d.text((ax-w-6*SS if RIGHT else ax+6*SS,ay-8*SS),'40m',font=fM(11),fill=LBL)
+    Lh=float(P.get('length',145))/2
+    if Lh<=XMAX:
+        a=mp((Lh,W)); b=mp((Lh,0)); yy=a[1]
+        while yy<b[1]: d.line([a[0],yy,a[0],min(yy+9*SS,b[1])],fill=LN,width=2*SS); yy+=16*SS
+        w=d.textlength('Half',font=fM(12)); d.text((a[0]-w/2,a[1]-22*SS),'Half',font=fM(12),fill=LBL)
     cx,cy=mp((20,GY)); r=13*S; d.arc([cx-r,cy-r,cx+r,cy+r],90 if RIGHT else 270,270 if RIGHT else 90,fill=LN,width=2*SS)
     gx,g0=mp((0,GY+3.25)); _,g1=mp((0,GY-3.25)); d.rectangle([gx,g0,gx+6*SS,g1] if RIGHT else [gx-6*SS,g0,gx,g1],outline=TXT,width=3*SS)
     d.text((MX,18*SS),'FAR SIDE',font=fB(11),fill=LBL); d.text((MX,MY+PH+10*SS),'CAMERA SIDE',font=fB(11),fill=LBL)
     att=S_.get('attack_label')
+    if S_.get('direction'):   # 'away' (kickout) or 'toward' (attack on this goal): arrow drawn to match the map
+        away=S_['direction']=='away'; arrow='\u2192' if (away!=RIGHT) else '\u2190'
+        lab=S_.get('direction_label','').upper(); att=(lab+' '+arrow) if arrow=='\u2192' else (arrow+' '+lab)
     if att: w=d.textlength(att,font=fB(12)); d.text((MX+PW-w,18*SS),att,font=fB(12),fill=(110,190,240))
     return im
 BASE=base(); TEAMS={k:(hexc(v['draw']),v.get('keeper',False)) for k,v in S_['teams'].items()}
@@ -69,6 +85,8 @@ for i in range(N):
         q=at(p['path'],t)
         if q is None: continue
         col,_=TEAMS[p['team']]; x,y=mp(q); r=9*SS
+        if p.get('estimated'):   # placed by rule or memory, not seen: faint ring
+            d.ellipse([x-r,y-r,x+r,y+r],outline=col+(150,),width=2*SS); continue
         d.ellipse([x-r,y-r,x+r,y+r],fill=col+(255,),outline=NAVY+(255,),width=2*SS)
         if p.get('label'):
             tc=(20,20,20) if sum(col)>600 else (255,255,255); w=d.textlength(p['label'],font=fB(9)); d.text((x-w/2,y-6*SS),p['label'],font=fB(9),fill=tc)
@@ -78,7 +96,9 @@ for i in range(N):
     ly=RH-22*SS; lx=MX+150*SS
     for name,(col,_) in TEAMS.items():
         r=7*SS; d.ellipse([lx,ly-r,lx+2*r,ly+r],fill=col); d.text((lx+2*r+8*SS,ly-9*SS),name,font=fM(13),fill=TXT); lx+=int(d.textlength(name,font=fM(13)))+2*r+26*SS
-    if ball: r=5*SS; d.ellipse([lx,ly-r,lx+2*r,ly+r],fill=BALL); d.text((lx+2*r+8*SS,ly-9*SS),'Ball',font=fM(13),fill=TXT)
+    if ball: r=5*SS; d.ellipse([lx,ly-r,lx+2*r,ly+r],fill=BALL); d.text((lx+2*r+8*SS,ly-9*SS),'Ball',font=fM(13),fill=TXT); lx+=int(d.textlength('Ball',font=fM(13)))+2*r+26*SS
+    if any(p.get('estimated') for p in S_['players']):
+        r=7*SS; d.ellipse([lx,ly-r,lx+2*r,ly+r],outline=(200,210,205,170),width=2*SS); d.text((lx+2*r+8*SS,ly-9*SS),'Out of shot',font=fM(13),fill=TXT)
     m=np.array(im.resize((RW//SS,RH//SS),Image.LANCZOS))[:,:,::-1]
     canvas=np.full((CH,CW,3),NAVY[::-1],np.uint8); canvas[HDR:HDR+VH,:VW]=cv2.resize(fr,(VW,VH)); canvas[HDR:HDR+m.shape[0],VW:]=m
     pim=Image.fromarray(canvas[:,:,::-1]); pd=ImageDraw.Draw(pim)

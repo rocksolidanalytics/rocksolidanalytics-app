@@ -2,7 +2,6 @@
  "video": "/path/to/clip.mp4",
  "title": "Blue attack, keeper save",
  "subtitle": "schematic \u00b7 positions estimated by eye",
- "attack_label": "\u2190 BLUE ATTACKING",
  "pitch": {
   "length": 145,
   "width": 87.5,
@@ -667,5 +666,7 @@
  "stills": [
   14.8,
   16.6
- ]
+ ],
+ "direction": "toward",
+ "direction_label": "Blue attacking"
 }
