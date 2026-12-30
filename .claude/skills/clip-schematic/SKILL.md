@@ -1,0 +1,206 @@
+---
+name: clip-schematic
+description: Use when the user shares a Gaelic football (or hurling/camogie) video clip and wants a tactical schematic of it - player positions on a pitch map played beside the clip, a kickout or puckout set-up, team shape, an attack or a turnover - or asks to "watch this clip", "map the players", "do the side-by-side", "track the set-up". Covers reading the play, calibrating the pitch from lines, flags and posts, tracking players, writing a keyframe spec and rendering the side-by-side video and stills.
+---
+
+# Clip schematic
+
+The user uploads a match clip. You watch it and send back a **side-by-side video**: the clip on
+the left, an animated schematic pitch on the right with a dot per player, the ball and a phase
+label (SET-UP, KICKOUT, CONTEST; or BUILD-UP, TURNOVER, ATTACK, SAVE). Coaches use it to see team
+shape at set pieces, such as kickouts, while the clip plays.
+
+You are the analyst: you read the play, identify landmarks and players, pick the key moments,
+judge what is right and fix what is wrong. The scripts do the measuring.
+
+## What the user wants (from their feedback)
+
+- **Schematic, not literal.** Dots glide between a few key moments and a player who is standing
+  still stays still. Per-frame tracking that jitters, such as a keeper dot that wanders, was rejected.
+  The reference they liked is a ChatGPT puckout review: a clean pitch, numbered or coloured dots, a
+  dashed ball path and a clear outcome.
+- **The map must face the same way as the camera.** Put the goal on the same side as in the video
+  and the camera-side sideline at the bottom.
+- **Approximate is fine, wrong is not.** Every dot should be in the right zone and on the right
+  side of its marker. Label the method honestly in the subtitle.
+- **They do not want a manual tool.** The value is that you watch the clip and make the schematic.
+  Do not ask them to place players.
+- Read the play before naming it. One test clip that looked like a kickout was really an attack
+  ending in a keeper save.
+
+## Hard-won lessons
+
+1. **Eyeballing positions off the raw frame is not good enough.** In a test against measured
+   positions, by-eye guesses on an angled wide shot were **10 to 30 m out**, because depth is badly
+   compressed. Always work on frames with the pitch grid drawn on them (`review_*.jpg` from
+   `positions.py` or `check_*.jpg` from `calib.py`). Read positions relative to the drawn lines,
+   never from the picture alone.
+2. **Calibration needs at least 4 ground landmarks, well spread.** These include post bases, sideline
+   flag bases, line ends where they meet a sideline, line crossings and the D apex. Painted lines
+   used as lines (13, 20, 45, 65, halfway, the sidelines) add a lot of strength. Goalposts on their
+   own plus a short arc failed.
+3. **Sideline flags mark the lines** (13, 20, 45, 65, and sometimes halfway) on both sidelines. You
+   often cannot tell which flag is which. Try each reading, compare the overall error printed by
+   `calib.py`, and keep the one whose `check_*.jpg` overlay sits on the painted lines **in every
+   check frame**, not just one.
+4. **Low pitch-side cameras are the hard case.** Few lines are visible and the far side is
+   compressed. The camera can also move between clips, even with the same camera operator at the
+   same ground, so never reuse one clip's calibration on another without checking the overlays.
+5. **Camera motion drifts on long pans and zooms**: by about 15 m at the end of the first test clip.
+   `refine.py` fixes this by snapping to the painted lines in every frame. Always run it, and check
+   `refined_*.jpg` at the start, middle and end. If it cannot lock on because there are too few
+   lines in view, add landmarks from the late frames to `calib.py`.
+6. **The detector misses distant keepers**, and it picks up stewards in bibs, umpires, subs, crowd
+   and the referee. Remove non-players and add the keeper yourself. A keeper usually moves very
+   little, so give him the same position in each keyframe unless he clearly moves.
+7. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
+   to what you can see: posts, a line, the D, a flag, other players. Set the subtitle to
+   "schematic · positions estimated by eye" and tell the user that this clip could not be measured.
+
+## Setup (once per session)
+
+```bash
+python3 -c "import ultralytics, cv2, scipy, PIL" 2>/dev/null || pip install -q ultralytics opencv-python-headless scipy pillow
+which ffmpeg
+```
+Work in the scratchpad, using one work directory per clip, and keep the scripts there too.
+`track.py` downloads `yolov8s.pt`, about 22 MB, into the current directory on its first run.
+**Never commit clips, outputs, club names or player names: this repository is public.** Send results
+with SendUserFile.
+
+`S=.claude/skills/clip-schematic/scripts` (inside the app repository), `V=<clip>`, `WD=<workdir>`.
+
+## Workflow
+
+### 1. Watch the clip
+```bash
+ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames -of csv=p=0 "$V"
+python3 $S/sheet.py "$V" $WD/over.jpg 0 <duration> 0.67 4 scale=480   # whole clip
+python3 $S/sheet.py "$V" $WD/k.jpg <t0> 3 5 2                          # around a key moment
+```
+Write down:
+- which end the play is at, and which side of the video the goal is on;
+- the kit colours and the keeper's colour;
+- what happens and when;
+- the key moments: settled set-up, strike, ball in flight, first contact or break, outcome;
+- which frame shows the most pitch markings. That frame becomes the reference.
+
+### 2. Camera motion
+```bash
+python3 $S/chain.py "$V" $WD <REF_FRAME> mask=0,0,70,32   # mask any score bug or overlay
+```
+If the weakest link is under about 40 inliers, there is a cut. Treat each shot separately by trimming
+the clip with ffmpeg.
+
+### 3. Calibrate the pitch
+- **Pitch coordinates:** metres. x runs out from the goal line of the end being shown, and y runs
+  from the camera-side sideline. The goal is centred at y = width/2, with posts at width/2 ± 3.25.
+  The lines are at 13, 20, 45 and 65 m from each end, plus halfway. The D is radius 13, centred on
+  the 20 m line, with its apex at (33, width/2). If the size is unknown, use 145 × 88; a typical
+  pitch is 130–145 by 80–90.
+- **Reading landmarks:** use `python3 $S/zoom.py "$V" $WD/z.jpg FRAME x0 y0 x1 y1 3` to read exact
+  pixel coordinates off the rulers. Use the **base** of a post or flag, where it meets the grass.
+- **Fitting:** write `$WD/landmarks.json` (format in the `calib.py` docstring, including the
+  `check` frames), then run `python3 $S/calib.py $WD $WD/landmarks.json`.
+- **Checking:** look at every `check_*.jpg`. The magenta lines must sit on the painted lines and
+  posts across the whole clip. Each landmark's error should be under about 8 px. A big error on one
+  landmark usually means a misread or a wrong line identity. Try the alternatives and keep the best.
+  If you cannot get a good overlay, go to the by-eye fallback (lesson 7).
+
+### 4. Track, refine, colours
+```bash
+cd $WD && python3 $S/track.py "$V" $WD      # 5-10 min on CPU: run it in the background
+python3 $S/refine.py $WD 60,270,400,600     # snaps the pitch onto the painted lines frame by frame
+python3 $S/colours.py $WD 5                 # after calib: only people on the pitch are clustered
+```
+Look at the `refined_*.jpg` images. The lines should sit on the paint in every one; this step
+fixes the zoom drift that `check_*.jpg` shows late in a clip. Look at `colours.jpg` and name the
+clusters. A team often splits into two shades, in sun and in shade: list both. Then write
+`$WD/teams.json` (format in the `positions.py` docstring). Name teams by kit colour, such as "Blue"
+or "White", unless the user names them. Put the referee and stewards under `ignore`.
+
+### 5. Draft positions at the key moments
+```bash
+python3 $S/positions.py $WD $WD/teams.json 0 4.5 7.0 8.9 9.6 10.5 13.4
+```
+The draft joins broken tracks across key moments. It also moves people on a sideline or the end
+line, usually subs, crowd and umpires, into `set_aside_edge_people`; check that no real player was
+moved there. Read each `review_<t>.jpg`, which shows every person boxed with an id, a team and
+pitch metres. Expect to tidy up: in the first test the draft had 35 "players", including stray
+fragments and subs near the far sideline. Edit `draft_spec.json` into `spec.json`:
+- delete non-players, fix wrong teams, and merge ids that are one player (keep one path);
+- add players the camera did not see. If someone was in view earlier, keep them near their last
+  position. Otherwise leave them out rather than invent them. A schematic of the visible players is
+  fine;
+- **add the keeper.** The detector usually misses him. Read his position off a review image, against
+  the drawn lines, and keep it steady;
+- remove jitter: if a player moved less than about 2 m between keyframes, copy the same position;
+- add the ball path, a kick delivery `event` (dashed line from the spot to the landing), an
+  `attack_label`, the phases, the title and the `stills`, and delete `set_aside_edge_people`;
+- if the user gives match data, such as the kickout landing or the shot location, use it for the
+  ball and outcome.
+
+Use 6 to 12 keyframes, placed where the shape changes. More keyframes make it look literal again.
+A player known at only one keyframe is shown for `hold` seconds (default 0.8) either side of it.
+
+### 6. Render and check
+```bash
+python3 $S/render.py $WD/spec.json $WD/out.mp4
+```
+Open the stills it writes (`out_<t>s.png`) and compare each one with the video beside it. Check:
+- the right number of players per team;
+- each dot is on the right side of the nearest line and of its marker;
+- the keeper is steady;
+- the phase label is right.
+
+Fix the spec and re-render until it reads correctly.
+
+### 7. Deliver
+Send the mp4 and one or two stills, using SendUserFile. In a few lines, tell the user:
+- what happens in the clip;
+- what the map shows;
+- how it was positioned: measured from the pitch lines (good to a few metres) or by eye (rough);
+- anything uncertain, such as players off-camera or a guessed flag identity.
+
+## Spec format (`render.py`)
+
+```json
+{
+  "video": "/path/clip.mp4",
+  "title": "Kickout set-up",
+  "subtitle": "schematic · positions from pitch lines",
+  "attack_label": "← BLUE ATTACKING",
+  "pitch": {"length": 145, "width": 88, "goal_side": "left", "xmax": 74},
+  "teams": {"Blue": {"draw": "#3b82f6"}, "White": {"draw": "#f6f7f5"},
+            "White GK": {"draw": "#f5a532", "keeper": true}},
+  "times": [0, 5, 9, 11.5],
+  "players": [{"id": "B11", "team": "Blue", "label": "11", "path": [[48,52],[46,50],null,[32,44]]}],
+  "ball": [[56,72],[50,68],[43,70],[38,64]],
+  "phases": [[0, "SET-UP", "#6ebef0"], [9.0, "KICKOUT", "#f5c542"], [10.4, "CONTEST", "#f0786e"]],
+  "events": [{"t": 9.0, "dur": 1.4, "from": [20,44], "to": [69,63], "label": "Approx. landing"}],
+  "stills": [8.9, 10.5]
+}
+```
+- **Paths:** each `path` has one entry per `times` value. `null` hides the player for that keyframe
+  gap. `ball` can be `null`.
+- **`goal_side`:** the side of the video the goal is on. The map mirrors to match it.
+- **`xmax`:** how much of the pitch to draw, in metres from the goal; 74 is about half a pitch.
+- **Colours used so far:** blue `#3b82f6`, white `#f6f7f5`, keeper orange `#f5a532`. Phase colours:
+  set-up and build-up `#6ebef0`, kickout and turnover `#f5c542`, contest and attack `#f0786e`,
+  outcome or save `#96dca0`.
+
+An example spec, positioned by eye, is in `examples/attack_by_eye.json`.
+
+## Scripts
+
+| Script | Does |
+|---|---|
+| `sheet.py` | contact sheet with timestamps |
+| `zoom.py` | enlarged crop with pixel rulers, for reading landmarks |
+| `chain.py` | camera pan and zoom, so every frame maps to one reference frame (`H.npy`, `meta.json`) |
+| `calib.py` | fits the pitch to your landmarks (`G.npy`) and draws check overlays |
+| `refine.py` | per-frame snap of the pitch onto the painted lines, removing drift (`Gs.npy`) |
+| `track.py` | YOLOv8 + ByteTrack people and ball detection with shirt colour (`tracks.json`) |
+| `colours.py` | clusters kit colours and shows sample crops |
+| `positions.py` | pitch positions per track, review images and `draft_spec.json` |
+| `render.py` | the side-by-side video and stills from a spec |

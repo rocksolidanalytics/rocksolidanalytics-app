@@ -214,6 +214,15 @@ columns. Wide screens now go up to 1200px.
 **Still to look at:** the opposition team page, match lists, Game film list, the video
 tagger in landscape, and button sizes in the live tagger on a big screen.
 
+## Done 2026-12-30
+
+**Clip schematic skill (not part of the app).** `.claude/skills/clip-schematic/` lets a Claude
+chat watch an uploaded match clip and return the clip side by side with an animated schematic
+pitch map: dots per player, ball path, kick delivery and phase labels. The scripts calibrate the
+pitch from lines, flags and posts, follow the camera, track players by kit colour, draft keyframes
+for Claude to check and correct, and render the video. `SKILL.md` records what the user wants and
+the lessons from the first two test clips. No clips or club data are in the repository.
+
 ## Done 2026-12-28
 
 **Video tagger on a laptop or computer (1200 px and wider).** With the tags panel open it now
