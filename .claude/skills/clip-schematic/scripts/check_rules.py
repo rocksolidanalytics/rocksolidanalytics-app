@@ -50,6 +50,14 @@ def check(S,fix=False):
                 v=(q-g)/max(d,1e-6) if d>0.1 else np.array([1.0,0]); new=(g+v*13.5).round(1)
                 new[1]=np.clip(new[1],0.5,W-0.5); notes.append('rule 3: %s moved from %s to %s (was %.1f m from keeper)'%(p['id'],q.round(1).tolist(),new.tolist(),d)); p['path'][k]=new.tolist()
             else: errs.append('rule 3: %s is %.1f m from the keeper at the kick (must be 13 m or more)'%(p['id'],d))
+    # not rules, but the usual mistakes: umpires (white coats, end line by the posts) come out several
+    # metres onto the pitch through depth error, and people behind the far sideline land on it
+    for p in S['players']:
+        if p is gk or p.get('estimated') or p['path'][k] is None: continue
+        q=np.array(p['path'][k],float)
+        if q[0]<20: notes.append('CHECK %s at %s is inside the 20m line at the kick: is it a goal umpire or steward? (umpires stand on the end line by the posts but often measure 5-12 m out)'%(p['id'],q.round(1).tolist()))
+        elif np.hypot(q[0],q[1]-W/2)<40: notes.append('CHECK %s at %s is inside the 40m arc at the kick: allowed, but confirm it is a player on the pitch'%(p['id'],q.round(1).tolist()))
+        if q[1]>W-6: notes.append('CHECK %s at %s is near the far sideline: a sub, steward or someone walking behind the pitch?'%(p['id'],q.round(1).tolist()))
     # rule 4: x is measured from the kicking team's goal; halfway at L/2
     isk=lambda p:S['teams'][p['team']].get('keeper',False)
     for base in sorted({p['team'].replace(' GK','') for p in S['players']}):

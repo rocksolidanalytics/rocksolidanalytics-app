@@ -70,7 +70,17 @@ add them here and to `check_rules.py`.
 6. **The detector misses distant keepers**, and it picks up stewards in bibs, umpires, subs, crowd
    and the referee. Remove non-players and add the keeper yourself. A keeper usually moves very
    little, so give him the same position in each keyframe unless he clearly moves.
-7. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
+7. **Not everyone in a kit-coloured top is a player, and not every still figure is a bystander.**
+   In the first clip, two "White players" inside the 20m line were the **goal umpires**. They wear
+   white coats and stand on the end line by the posts, but the far-end depth error put them 11 m
+   out. A man walking behind the far sideline was also picked up. On the other hand, a real White
+   player standing still on the far side, on the arc, was wrongly removed as that walker and had to
+   be put back. Before keeping or removing anyone near a line, zoom on them across several frames
+   (`zoom.py`). Look for a jersey or a coat, whether they are on the grass or beyond the line, and
+   which way they face. At a kickout, be suspicious of anyone inside the 20m line or the 40m arc;
+   `check_rules.py` prints CHECK lines for them. Someone measured within about a metre of the arc
+   could be either side of it: look at the clip and ask the user if it matters.
+8. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
    to what you can see: posts, a line, the D, a flag, other players. Set the subtitle to
    "schematic · positions estimated by eye" and tell the user that this clip could not be measured.
 
