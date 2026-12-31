@@ -214,6 +214,12 @@ columns. Wide screens now go up to 1200px.
 **Still to look at:** the opposition team page, match lists, Game film list, the video
 tagger in landscape, and button sizes in the live tagger on a big screen.
 
+## Done 2026-12-31
+
+**Playlist name box easier to find.** When saving clips to a new playlist, the name box now has
+its own full-width row under the dropdown and Save button, with a clearer prompt ("Name this
+playlist, e.g. Goals"). It was squeezed to a sliver on phones.
+
 ## Done 2026-12-30
 
 **Clip schematic skill (not part of the app).** `.claude/skills/clip-schematic/` lets a Claude

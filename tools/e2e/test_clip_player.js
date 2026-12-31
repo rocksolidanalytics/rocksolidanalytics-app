@@ -99,7 +99,7 @@ module.exports = async function(t) {
   await L.videoTagger(p, 'Mayo');
   await L.clickTxt(p, '^Folders$'); await L.clickTxt(p, 'Playlist$'); await L.wait(p, 300);
   await p.click('input[aria-label="Select all 2"]'); await L.wait(p, 200);
-  await p.selectOption('select[aria-label="Save to"]', 'mix'); await p.fill('input[placeholder="Playlist name"]', 'Shots this season');
+  await p.selectOption('select[aria-label="Save to"]', 'mix'); await p.fill('input[aria-label="Playlist name"]', 'Shots this season');
   await L.clickTxt(p, 'Save 2$'); await L.wait(p, 600);
   const ins = await p.evaluate(() => (window.__rsaWrites || []).filter(x => x[0] === 'playlists' && x[1] === 'insert').map(x => x[2]));
   t.ok('across games: saved with no match of its own', ins.length === 1 && ins[0].match_id === null && ins[0].name === 'Shots this season', JSON.stringify(ins));
@@ -155,7 +155,7 @@ module.exports = async function(t) {
   t.eq('lengths: saved in the club settings', JSON.stringify(cw.slice(-1)[0]), '{"Shot from play":{"pre":12,"post":5}}');
   await p.click('button[aria-label=Back]'); await L.wait(p, 300);
   await p.click('input[aria-label="Select all 4"]'); await L.wait(p, 200);
-  await p.fill('input[placeholder="Playlist name"]', 'Shots'); await L.clickTxt(p, 'Save 4$'); await L.wait(p, 600);
+  await p.fill('input[aria-label="Playlist name"]', 'Shots'); await L.clickTxt(p, 'Save 4$'); await L.wait(p, 600);
   const ni = await p.evaluate(() => (window.__rsaWrites || []).filter(x => x[0] === 'playlists' && x[1] === 'insert').map(x => x[2].clips.map(c => c.ev + ':' + c.pre + '/' + c.post).join(',')));
   t.eq('lengths: new clips take the event length', ni.slice(-1)[0], 'Shot from play:12/5,Shot from play:12/5,Shot from play:12/5,Shot from play:12/5');
   t.eq('lengths: no page errors', r.errors, []);
