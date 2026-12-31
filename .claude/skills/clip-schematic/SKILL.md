@@ -197,9 +197,34 @@ nearest team-mate, and how tightly the other team marks the kicking team. Then:
   within 5 m."
 - **Add a `zones` band** for the press, from its nearest to its furthest player, during the set-up.
 - **Add an `outcome`** when the ball is won: `result` is `won`, `lost` or `contested`, and the text
-  says how (clean catch, break, foul), where and how far. Who won is often unclear on a far-side
-  contest. If you can't see it, tag it `contested` and **ask the user**: they have the match data.
-  Never guess a winner.
+  says how (clean catch, break, foul), where and how far. Take it from the match data (below). If
+  there is none and you can't see who won, tag it `contested` and **ask the user**. Never guess a
+  winner.
+
+**Take the outcome from the match data when there is any.** The user tags every kickout in the
+app, and their outcome is more reliable than your read of a far-side contest. Ask which match and
+which kickout (for example "our first kickout v X in the championship"). Then look it up read-only
+with the Supabase connector (project `grwihhxbwfcwpvyqpdkr`):
+```sql
+set statement_timeout = '20s';
+-- find the match: club name and opponent as the user gives them
+select m.id, m.date, m.competition, m.opponent from matches m join clubs c on c.id = m.club_id
+where c.name ilike '%<club>%' and m.opponent ilike '%<opponent>%' order by m.date;
+-- the kickouts in order; team 'us' is the club, 'opp' the opponent
+select period, time_text, team, outcome, x, y, video_ts,
+       row_number() over (partition by team order by period, seq) as n
+from events where match_id = '<id>' and event_type = 'Kickout' order by period, seq;
+```
+- **Outcomes** are values such as Won clean, Lost clean, Break won and Break lost.
+- **Coordinates:** `x` runs along the pitch (0 to 1, end to end) and `y` across it, from the far
+  side in the clips seen so far. The kicking goal is at the end (0 or 1) nearer that team's kickouts
+  in that half. Metres from the kicking goal are `x * L` or `(1 - x) * L`. Across from the camera
+  side, the value is `W - y * W`; check that against the clip.
+- **The tagged spot can be where the break was won, not where the ball landed.** In the first test,
+  the tag was 2 m out across the pitch but 19 m nearer goal than the measured landing, because the
+  ball spilled back. Show both: your measured landing and the tag, labelled "(tagged)".
+- **If several matches fit**, or no kickout is tagged, tell the user what you found and ask.
+- Never write club names, match ids or player names into the repo; keep them in the work folder.
 
 Use 6 to 12 keyframes, placed where the shape changes. More keyframes make it look literal again.
 A player known at only one keyframe is shown for `hold` seconds (default 0.8) either side of it.
