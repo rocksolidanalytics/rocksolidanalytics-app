@@ -23,6 +23,10 @@ judge what is right and fix what is wrong. The scripts do the measuring.
   and the camera-side sideline at the bottom.
 - **Approximate is fine, wrong is not.** Every dot should be in the right zone and on the right
   side of its marker. Label the method honestly in the subtitle.
+- **They want the read, not only the dots.** Each phase gets a one-line description (how the
+  opposition set up: man-to-man, zonal press, pushed up, dropped off), a shaded zone for the press,
+  and an outcome tag (won or lost, clean or a break, where, how far). Back the read with numbers
+  from `shape.py`. **Do not chase player numbers**: the user said they are not worth the time.
 - **They do not want a manual tool.** The value is that you watch the clip and make the schematic.
   Do not ask them to place players.
 - Read the play before naming it. One test clip that looked like a kickout was really an attack
@@ -179,6 +183,24 @@ fragments and subs near the far sideline. Edit `draft_spec.json` into `spec.json
 - if the user gives match data, such as the kickout landing or the shot location, use it for the
   ball and outcome.
 
+**Write the read.** Run `shape.py` at a set-up keyframe and at the kick:
+```bash
+python3 $S/shape.py $WD/spec.json 7.0 9.05
+```
+It prints, per team, how many players were seen, how deep and wide they sit, the average gap to the
+nearest team-mate, and how tightly the other team marks the kicking team. Then:
+- **Name the set-up** from those numbers, with its guide in the script: man-to-man (most have a
+  marker within about 5 m), zonal press (markers further off, in an even band), pushed up or dropped
+  off (where the band starts). Say how many players the camera saw, because it is rarely all 30.
+- **Add a 4th element to each phase:** a one-line read, written plainly with one number in it. For
+  example, "Blue go man-to-man and push up to the arc: 4 of the 5 White players in shot have a marker
+  within 5 m."
+- **Add a `zones` band** for the press, from its nearest to its furthest player, during the set-up.
+- **Add an `outcome`** when the ball is won: `result` is `won`, `lost` or `contested`, and the text
+  says how (clean catch, break, foul), where and how far. Who won is often unclear on a far-side
+  contest. If you can't see it, tag it `contested` and **ask the user**: they have the match data.
+  Never guess a winner.
+
 Use 6 to 12 keyframes, placed where the shape changes. More keyframes make it look literal again.
 A player known at only one keyframe is shown for `hold` seconds (default 0.8) either side of it.
 
@@ -191,7 +213,8 @@ Open the stills it writes (`out_<t>s.png`) and compare each one with the video b
 - the right number of players per team;
 - each dot is on the right side of the nearest line and of its marker;
 - the keeper is steady;
-- the phase label is right.
+- the phase label and its read are right, and the outcome matches what happens;
+- no label runs off its band or is covered by dots.
 
 Fix the spec and re-render until it reads correctly.
 
@@ -218,7 +241,11 @@ Send the mp4 and one or two stills, using SendUserFile. In a few lines, tell the
   "players": [{"id": "B11", "team": "Blue", "label": "11", "path": [[48,52],[46,50],null,[32,44]]},
               {"id": "W_far1", "team": "White", "estimated": true, "path": [[77,40],[77,40],null,null]}],
   "ball": [[56,72],[50,68],[43,70],[38,64]],
-  "phases": [[0, "SET-UP", "#6ebef0"], [9.0, "KICKOUT", "#f5c542"], [10.4, "CONTEST", "#f0786e"]],
+  "phases": [[0, "SET-UP", "#6ebef0", "Blue go man-to-man and push up to the arc."],
+             [9.0, "KICKOUT", "#f5c542", "White go long over the press to the far side, about 53 m."],
+             [10.4, "CONTEST", "#f0786e", "Broken ball on the far side, just past the 65."]],
+  "zones": [{"t0": 0, "t1": 9.0, "team": "Blue", "x0": 38, "x1": 61, "label": "Blue man-to-man 38-61m"}],
+  "outcome": {"t": 12.6, "text": "Broken ball · far side · 53 m", "result": "contested"},
   "events": [{"t": 9.0, "dur": 1.4, "from": [20,44], "to": [69,63], "label": "Approx. landing"}],
   "stills": [8.9, 10.5]
 }
@@ -230,6 +257,9 @@ Send the mp4 and one or two stills, using SendUserFile. In a few lines, tell the
 - **`estimated: true`** draws a faint ring labelled "Out of shot": for players placed by a rule or
   from memory, never seen at that moment.
 - **`xmax`:** how much of the pitch to draw, in metres from the goal; 74 is about half a pitch.
+- **Phase reads** show in a card under the video. `zones` shade a band (all of the width unless `y0`
+  and `y1` are given) and fade in and out. `outcome` shows as a tag on the video from `t`, with a
+  green dot for `won`, red for `lost` and yellow for `contested`. All three are optional.
 - **Colours used so far:** blue `#3b82f6`, white `#f6f7f5`, keeper orange `#f5a532`. Phase colours:
   set-up and build-up `#6ebef0`, kickout and turnover `#f5c542`, contest and attack `#f0786e`,
   outcome or save `#96dca0`.
@@ -248,5 +278,6 @@ An example spec, positioned by eye, is in `examples/attack_by_eye.json`.
 | `track.py` | YOLOv8 + ByteTrack people and ball detection with shirt colour (`tracks.json`) |
 | `colours.py` | clusters kit colours and shows sample crops |
 | `positions.py` | pitch positions per track, review images and `draft_spec.json` |
+| `shape.py` | each team's depth, width, gaps and marking at a moment, to ground the set-up read |
 | `check_rules.py` | kickout rules check, with `--fix` for safe snaps (render runs it too) |
 | `render.py` | the side-by-side video and stills from a spec |

@@ -3,7 +3,8 @@ usage: python3 render.py SPEC.json OUT.mp4
 SPEC fields (see SKILL.md for the full format):
   video, title, subtitle, pitch{length,width,goal_side:'left'|'right',xmax}, teams{name:{draw,keeper}},
   times[...] (keyframe seconds), players[{id,team,label?,path:[[x,y]|null per time]}],
-  ball[[x,y] per time] or null, phases[[start_s,NAME,'#hex']], events[{t,dur,from,to,label}], stills[s]
+  ball[[x,y] per time] or null, phases[[start_s,NAME,'#hex','one-line read'?]], events[{t,dur,from,to,label}], stills[s],
+  zones[{t0,t1,team,x0,x1,y0?,y1?,label}] (shaded band a team covers), outcome{t,text,result:'won'|'lost'|'contested'}
 Pitch metres: x out from the goal line of the end shown, y from the camera-side sideline.
 Dots ease between keyframes (smoothstep), so a player who holds a position stays still. Next to a
 null a player is shown for "hold" seconds (default 0.8) either side of the keyframe where he is known."""
@@ -66,18 +67,30 @@ def base():
 BASE=base(); TEAMS={k:(hexc(v['draw']),v.get('keeper',False)) for k,v in S_['teams'].items()}
 VW,VH=960,540; HDR=64; CW=VW+RW//SS; CH=max(VH,RH//SS)+HDR
 tmp=OUT+'.raw.mp4'; out=cv2.VideoWriter(tmp,cv2.VideoWriter_fourcc(*'mp4v'),FPS,(CW,CH))
-f1=ImageFont.truetype(FB,30); f2=ImageFont.truetype(FMd,16); f3=ImageFont.truetype(FB,22)
+f1=ImageFont.truetype(FB,30); f2=ImageFont.truetype(FMd,16); f3=ImageFont.truetype(FB,22); f4=ImageFont.truetype(FB,17)
 STILLS={int(t*FPS):t for t in S_.get('stills',[])}; ball=S_.get('ball')
 for i in range(N):
     ok,fr=cap.read()
     if not ok: break
-    t=i/FPS; im=BASE.copy(); d=ImageDraw.Draw(im,'RGBA')
+    t=i/FPS; im=BASE.copy(); d=ImageDraw.Draw(im,'RGBA'); elabels=[]
+    for z in S_.get('zones',[]):
+        if not z['t0']-0.4<=t<=z['t1']+0.4: continue
+        k=min(1,(t-z['t0']+0.4)/0.4,(z['t1']+0.4-t)/0.4); col=TEAMS[z['team']][0]
+        a=mp([z['x0'],z.get('y0',0)]); b=mp([z['x1'],z.get('y1',W)])
+        box=[min(a[0],b[0]),min(a[1],b[1]),max(a[0],b[0]),max(a[1],b[1])]
+        d.rectangle(box,fill=col+(int(46*k),),outline=col+(int(150*k),),width=2*SS)
+        if z.get('label'):   # wrap the label to the band
+            ly3=box[1]+5*SS; line=''
+            for wd in z['label'].split():
+                if line and d.textlength(line+' '+wd,font=fB(10))>box[2]-box[0]-12*SS: d.text((box[0]+6*SS,ly3),line,font=fB(10),fill=col+(int(235*k),)); ly3+=14*SS; line=''
+                line=(line+' '+wd).strip()
+            d.text((box[0]+6*SS,ly3),line,font=fB(10),fill=col+(int(235*k),))
     for e in S_.get('events',[]):
         if t>=e['t']:
             u=min(1,(t-e['t'])/max(e.get('dur',1.2),0.01)); a=np.array(mp(e['from'])); b=np.array(mp(e['to'])); b=a+(b-a)*u
             Lg=np.hypot(*(b-a)); v=(b-a)/max(Lg,1e-6); s=0
             while s<Lg: d.line([tuple(a+v*s),tuple(a+v*min(s+10*SS,Lg))],fill=BALL+(235,),width=3*SS); s+=18*SS
-            if u>=1 and e.get('label'): d.text((b[0]+12*SS,b[1]-9*SS),e['label'],font=fM(12),fill=BALL)
+            if u>=1 and e.get('label'): elabels.append((b,e['label']))
     if ball:
         tr=[at(ball,t-k/10) for k in range(21)]; tr=[mp(p) for p in tr if p is not None]
         for k in range(len(tr)-1): d.line([tr[k],tr[k+1]],fill=BALL+(int(220*(1-k/20)),),width=3*SS)
@@ -93,6 +106,8 @@ for i in range(N):
     if ball:
         q=at(ball,t)
         if q is not None: bx,by=mp(q); r=5*SS; d.ellipse([bx-r,by-r,bx+r,by+r],fill=BALL,outline=NAVY,width=2*SS)
+    for b,lab in elabels:   # after the dots so players never cover them
+        w=d.textlength(lab,font=fM(12)); d.rounded_rectangle([b[0]+9*SS,b[1]-11*SS,b[0]+17*SS+w,b[1]+8*SS],4*SS,fill=NAVY+(200,)); d.text((b[0]+13*SS,b[1]-9*SS),lab,font=fM(12),fill=BALL)
     ly=RH-22*SS; lx=MX+150*SS
     for name,(col,_) in TEAMS.items():
         r=7*SS; d.ellipse([lx,ly-r,lx+2*r,ly+r],fill=col); d.text((lx+2*r+8*SS,ly-9*SS),name,font=fM(13),fill=TXT); lx+=int(d.textlength(name,font=fM(13)))+2*r+26*SS
@@ -108,6 +123,20 @@ for i in range(N):
     if ph:
         name,pc=ph[-1][1],hexc(ph[-1][2]); w=pd.textlength(name,font=f3); pd.text((CW-70-w,20),name,font=f3,fill=pc)
     pd.text((CW-54,24),'%.0fs'%t,font=f2,fill=LBL)
+    if ph and len(ph[-1])>3 and ph[-1][3]:
+        cy=HDR+VH+16; pd.rounded_rectangle([18,cy,VW-18,cy+66],10,fill=(20,36,52),outline=hexc(ph[-1][2]))
+        pd.text((34,cy+10),ph[-1][1],font=f4,fill=hexc(ph[-1][2]))
+        words=ph[-1][3].split(); line=''; ly2=cy+36
+        for wd in words:   # wrap the read to the card
+            if pd.textlength(line+' '+wd,font=f2)>VW-70: pd.text((34,ly2),line.strip(),font=f2,fill=TXT); ly2+=20; line=''
+            line+=' '+wd
+        pd.text((34,ly2),line.strip(),font=f2,fill=TXT)
+    oc=S_.get('outcome')
+    if oc and t>=oc['t']:
+        rc={'won':(96,200,130),'lost':(240,120,110)}.get(oc.get('result'),(245,197,66))
+        txt=oc['text']; w=pd.textlength(txt,font=f4)
+        bx=18; by=HDR+VH-52; pd.rounded_rectangle([bx,by,bx+w+42,by+36],8,fill=(11,22,34))
+        pd.ellipse([bx+12,by+12,bx+24,by+24],fill=rc); pd.text((bx+32,by+8),txt,font=f4,fill=TXT)
     frame=np.ascontiguousarray(np.array(pim)[:,:,::-1]); out.write(frame)
     if i in STILLS: cv2.imwrite(OUT.rsplit('.',1)[0]+'_%.1fs.png'%STILLS[i],frame)
 out.release()
