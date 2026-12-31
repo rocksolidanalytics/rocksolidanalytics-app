@@ -88,7 +88,20 @@ add them here and to `check_rules.py`.
    which way they face. At a kickout, be suspicious of anyone inside the 20m line or the 40m arc;
    `check_rules.py` prints CHECK lines for them. Someone measured within about a metre of the arc
    could be either side of it: look at the clip and ask the user if it matters.
-8. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
+8. **Panned Veo footage drifts more than a normal camera**, because the view is cut out of a wide
+   panorama and one flat mapping cannot cover the whole pan. In the first Veo clip, a fit that mixed
+   landmarks from several frames was about 30 px out by the end. Read **all** the landmarks from one
+   frame that shows the most markings (the `chain.py` reference frame), add the **40m arc and the D**
+   as `arcs`, and let `refine.py` carry the fit to the other frames. On that clip the arcs cut the
+   error at the far end of the pan from 21 px to 2.5 px.
+9. **The tip of the D or the 40m arc on screen is not its apex.** From an angle, the leftmost or
+   rightmost pixel of the curve is a different point. Do not enter it as the (33, width/2) or
+   (40, width/2) landmark. Put points along the curve in `arcs`; use the corner where the D meets the
+   20m line, (20, width/2 ± 13), as a point.
+10. **Do not call a shot's height or result from a distant view.** In that clip a shot read as "low",
+   with players bunched in the goalmouth, was a point over the bar. If the ball is not seen crossing,
+   say the result is unclear and ask, or use the match data.
+11. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
    to what you can see: posts, a line, the D, a flag, other players. Set the subtitle to
    "schematic · positions estimated by eye" and tell the user that this clip could not be measured.
 
@@ -138,10 +151,16 @@ the clip with ffmpeg.
   pixel coordinates off the rulers. Use the **base** of a post or flag, where it meets the grass.
 - **Fitting:** write `$WD/landmarks.json` (format in the `calib.py` docstring, including the
   `check` frames), then run `python3 $S/calib.py $WD $WD/landmarks.json`.
+- **Arcs:** if the 40m arc or the D is painted and visible, read 5 to 8 points along each and add
+  them under `arcs`. They have a fixed radius and are centred on the goal, so they give true scale.
+  `refine.py` then snaps to them in every frame as well. Leave `arcs` out if they are not painted.
+- **Unknown width:** with an arc and a sideline in the landmarks, set `"fit_width": true` and
+  `calib.py` solves the width and saves it to `landmarks.json`. Treat it as good to a few metres. A
+  result well outside 80–90 means a misread landmark.
 - **Checking:** look at every `check_*.jpg`. The magenta lines must sit on the painted lines and
   posts across the whole clip. Each landmark's error should be under about 8 px. A big error on one
   landmark usually means a misread or a wrong line identity. Try the alternatives and keep the best.
-  If you cannot get a good overlay, go to the by-eye fallback (lesson 7).
+  If you cannot get a good overlay, go to the by-eye fallback (lesson 11).
 
 ### 4. Track, refine, colours
 ```bash
@@ -298,8 +317,8 @@ An example spec, positioned by eye, is in `examples/attack_by_eye.json`.
 | `sheet.py` | contact sheet with timestamps |
 | `zoom.py` | enlarged crop with pixel rulers, for reading landmarks |
 | `chain.py` | camera pan and zoom, so every frame maps to one reference frame (`H.npy`, `meta.json`) |
-| `calib.py` | fits the pitch to your landmarks (`G.npy`) and draws check overlays |
-| `refine.py` | per-frame snap of the pitch onto the painted lines, removing drift (`Gs.npy`) |
+| `calib.py` | fits the pitch to your landmarks, lines and arcs (`G.npy`), can solve the width, and draws check overlays |
+| `refine.py` | per-frame snap of the pitch onto the painted lines and arcs, removing drift (`Gs.npy`) |
 | `track.py` | YOLOv8 + ByteTrack people and ball detection with shirt colour (`tracks.json`) |
 | `colours.py` | clusters kit colours and shows sample crops |
 | `positions.py` | pitch positions per track, review images and `draft_spec.json` |

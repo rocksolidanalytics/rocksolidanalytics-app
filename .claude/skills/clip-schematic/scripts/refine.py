@@ -3,6 +3,7 @@ drift that builds up over long pans and zooms. Run after calib.py (and track.py 
 players are masked out of the line search).
 usage: python3 refine.py WORKDIR [CHECK_FRAMES e.g. 60,270,400,600]
 Writes WORKDIR/Gs.npy (pitch -> image, per frame) and refined_<frame>.jpg overlays to look at.
+Any arcs in landmarks.json (40m arc, D) are snapped to as well: they hold the fit when few lines show.
 Starts at the reference frame and walks both ways, so the calibration there must be good."""
 import sys,os,json,cv2,numpy as np
 from scipy.optimize import least_squares
@@ -16,9 +17,12 @@ while True:
     if not ok: break
     fr.append(f)
 segs=[((0,0),(L,0)),((0,W),(L,W)),((0,0),(0,W)),((L,0),(L,W))]+[((x,0),(x,W)) for x in [13,20,45,65,L/2,L-65,L-45,L-20,L-13]]
-S=[]
+S=[]; arcs=[]
 for a,b in segs:
     n=int(np.hypot(b[0]-a[0],b[1]-a[1])/0.5); S+=[[a[0]+(b[0]-a[0])*s,a[1]+(b[1]-a[1])*s] for s in np.linspace(0,1,n)]
+for name in sorted({a['arc'] for a in LM.get('arcs',[])}):
+    c,r=dict([('40m',(0,40)),('D',(20,13))])[name]; t=np.linspace(-np.pi/2,np.pi/2,int(np.pi*r/0.5))
+    q=np.c_[c+r*np.cos(t),W/2+r*np.sin(t)]; q=q[(q[:,1]>=0)&(q[:,1]<=W)].tolist(); S+=q; arcs+=list(zip(q[:-1:4],q[4::4]))
 S=np.c_[np.array(S),np.ones(len(S))]
 def dist_to_white(i):
     f=fr[i].astype(np.float32); g=f.mean(2)-0.5*np.abs(f[:,:,1]-f[:,:,2])
@@ -49,7 +53,7 @@ np.save(os.path.join(WD,'Gs.npy'),np.array(Gs))
 chk=[int(x) for x in sys.argv[2].split(',')] if len(sys.argv)>2 else LM.get('check',[REF])
 for i in chk:
     f=fr[i].copy()
-    for a,b in segs:
+    for a,b in segs+arcs:
         pts=np.c_[np.linspace(a,b,40),np.ones(40)]; x=(Gs[i]@pts.T).T; ok=x[:,2]>0; q=(x[ok,:2]/x[ok,2:])
         for p,r in zip(q[:-1],q[1:]):
             if max(abs(p).max(),abs(r).max())<5000: cv2.line(f,tuple(map(int,p)),tuple(map(int,r)),(255,0,255),1,cv2.LINE_AA)
