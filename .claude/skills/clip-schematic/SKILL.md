@@ -67,9 +67,13 @@ add them here and to `check_rules.py`.
    `refine.py` fixes this by snapping to the painted lines in every frame. Always run it, and check
    `refined_*.jpg` at the start, middle and end. If it cannot lock on because there are too few
    lines in view, add landmarks from the late frames to `calib.py`.
-6. **The detector misses distant keepers**, and it picks up stewards in bibs, umpires, subs, crowd
-   and the referee. Remove non-players and add the keeper yourself. A keeper usually moves very
-   little, so give him the same position in each keyframe unless he clearly moves.
+6. **The detector misses distant keepers, or counts them twice.** It also picks up stewards in bibs,
+   umpires, subs, crowd and the referee. In the first clip the keeper, walking back to place the
+   ball, was tracked as a "White player" inside the arc, because his yellow top was read as white.
+   That put the same man on the map twice. Remove non-players and give the keeper one dot of his own.
+   He usually moves very little, so keep him steady between keyframes unless he clearly moves.
+   Check every keyframe of the set-up, not just the kick: the user spotted this one in the first
+   seconds. `check_rules.py` scans the whole set-up every 0.1 s.
 7. **Not everyone in a kit-coloured top is a player, and not every still figure is a bystander.**
    In the first clip, two "White players" inside the 20m line were the **goal umpires**. They wear
    white coats and stand on the end line by the posts, but the far-end depth error put them 11 m
