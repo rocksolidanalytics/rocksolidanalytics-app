@@ -3,10 +3,10 @@ usage: python3 render.py SPEC.json OUT.mp4
 SPEC fields (see SKILL.md for the full format):
   video, title, subtitle, pitch{length,width,goal_side:'left'|'right',xmax}, teams{name:{draw,keeper}},
   times[...] (keyframe seconds), players[{id,team,label?,path:[[x,y]|null per time]}],
-  ball[[x,y] per time] or null, phases[[start_s,NAME,'#hex','one-line read'?]], events[{t,dur,from,to,label}], stills[s],
-  zones[{t0,t1,team,x0,x1,y0?,y1?,label}] (shaded band a team covers), outcome{t,text,result:'won'|'lost'|'contested'}
+  ball[[x,y] per time] or null, phases[[start_s,NAME,'#hex','one-line read'?]], events[{t,dur,from,to,label,keep?}] (keep: seconds the line stays after landing), stills[s],
+  zones[{t0,t1,team,x0,x1,y0?,y1?,label}] (shaded band a team covers), outcome{t,t1?,text,result:'won'|'lost'|'contested'} (t1: when the tag goes)
 Pitch metres: x out from the goal line of the end shown, y from the camera-side sideline.
-Dots ease between keyframes (smoothstep), so a player who holds a position stays still. Next to a
+Dots ease between keyframes (smoothstep), so a player who holds a position stays still. The ball moves at a steady pace. Next to a
 null a player is shown for "hold" seconds (default 0.8) either side of the keyframe where he is known."""
 import sys,os,subprocess,cv2,numpy as np,json
 from PIL import Image,ImageDraw,ImageFont
@@ -24,14 +24,14 @@ FB='/usr/share/fonts/opentype/inter/Inter-Bold.otf'; FMd='/usr/share/fonts/opent
 if not os.path.exists(FB): FB=FMd='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 HOLD=float(S_.get('hold',0.8))   # seconds a player is shown either side of a keyframe next to a gap
 def ease(u): return u*u*(3-2*u)
-def at(path,t):
+def at(path,t,lin=False):
     if path is None: return None
     t=min(max(t,TK[0]),TK[-1]); j=int(np.clip(np.searchsorted(TK,t,side='right')-1,0,len(TK)-2))
     a,b=path[j],path[j+1]
     if a is None and b is None: return None
     if a is None: return np.array(b,float) if TK[j+1]-t<=HOLD else None   # appears: show from just before its keyframe
     if b is None: return np.array(a,float) if t-TK[j]<=HOLD else None     # leaves: hold briefly after its keyframe
-    u=ease((t-TK[j])/(TK[j+1]-TK[j])); return np.array(a,float)+(np.array(b,float)-np.array(a,float))*u
+    u=(t-TK[j])/(TK[j+1]-TK[j]); u=u if lin else ease(u); return np.array(a,float)+(np.array(b,float)-np.array(a,float))*u
 SS=2; S=6.6*SS; PW=int((XMAX+3)*S); PH=int(W*S); MX=46*SS; MY=58*SS; RW=PW+MX+30*SS; RH=MY+PH+64*SS
 NAVY=(11,26,42); ST1=(31,90,69); ST2=(35,97,75); LN=(205,226,215); LBL=(143,179,200); TXT=(240,244,240); BALL=(255,214,80)
 fB=lambda s:ImageFont.truetype(FB,int(s*SS)); fM=lambda s:ImageFont.truetype(FMd,int(s*SS))
@@ -44,6 +44,8 @@ def base():
         if x>XMAX: continue
         a=mp((x,W)); b=mp((x,0)); d.line([a,b],fill=LN,width=(3 if x==0 else 2)*SS)
         if name: w=d.textlength(name,font=fM(12)); d.text((a[0]-w/2,a[1]-22*SS),name,font=fM(12),fill=LBL)
+    for x,name in [(float(P.get('length',145))-65,'65m'),(float(P.get('length',145))-45,'45m')]:   # the other half's lines
+        if x<=XMAX and x>66: a=mp((x,W)); b=mp((x,0)); d.line([a,b],fill=LN,width=2*SS); w=d.textlength(name,font=fM(12)); d.text((a[0]-w/2,a[1]-22*SS),name,font=fM(12),fill=LBL)
     d.line([mp((0,W)),mp((XMAX,W))],fill=LN,width=3*SS); d.line([mp((0,0)),mp((XMAX,0))],fill=LN,width=3*SS)
     for dep,hw in ((4.5,7),(13,9.5)):
         a=mp((0,GY+hw)); b=mp((dep,GY-hw)); d.rectangle([min(a[0],b[0]),a[1],max(a[0],b[0]),b[1]],outline=LN,width=2*SS)
@@ -86,13 +88,13 @@ for i in range(N):
                 line=(line+' '+wd).strip()
             d.text((box[0]+6*SS,ly3),line,font=fB(10),fill=col+(int(235*k),))
     for e in S_.get('events',[]):
-        if t>=e['t']:
+        if e['t']<=t<e['t']+e.get('dur',1.2)+e.get('keep',99):
             u=min(1,(t-e['t'])/max(e.get('dur',1.2),0.01)); a=np.array(mp(e['from'])); b=np.array(mp(e['to'])); b=a+(b-a)*u
             Lg=np.hypot(*(b-a)); v=(b-a)/max(Lg,1e-6); s=0
             while s<Lg: d.line([tuple(a+v*s),tuple(a+v*min(s+10*SS,Lg))],fill=BALL+(235,),width=3*SS); s+=18*SS
             if u>=1 and e.get('label'): elabels.append((b,e['label']))
     if ball:
-        tr=[at(ball,t-k/10) for k in range(21)]; tr=[mp(p) for p in tr if p is not None]
+        tr=[at(ball,t-k/10,True) for k in range(21)]; tr=[mp(p) for p in tr if p is not None]
         for k in range(len(tr)-1): d.line([tr[k],tr[k+1]],fill=BALL+(int(220*(1-k/20)),),width=3*SS)
     for p in S_['players']:
         q=at(p['path'],t)
@@ -104,7 +106,7 @@ for i in range(N):
         if p.get('label'):
             tc=(20,20,20) if sum(col)>600 else (255,255,255); w=d.textlength(p['label'],font=fB(9)); d.text((x-w/2,y-6*SS),p['label'],font=fB(9),fill=tc)
     if ball:
-        q=at(ball,t)
+        q=at(ball,t,True)
         if q is not None: bx,by=mp(q); r=5*SS; d.ellipse([bx-r,by-r,bx+r,by+r],fill=BALL,outline=NAVY,width=2*SS)
     for b,lab in elabels:   # after the dots so players never cover them
         w=d.textlength(lab,font=fM(12)); d.rounded_rectangle([b[0]+9*SS,b[1]-11*SS,b[0]+17*SS+w,b[1]+8*SS],4*SS,fill=NAVY+(200,)); d.text((b[0]+13*SS,b[1]-9*SS),lab,font=fM(12),fill=BALL)
@@ -132,7 +134,7 @@ for i in range(N):
             line+=' '+wd
         pd.text((34,ly2),line.strip(),font=f2,fill=TXT)
     oc=S_.get('outcome')
-    if oc and t>=oc['t']:
+    if oc and oc['t']<=t<=oc.get('t1',1e9):
         rc={'won':(96,200,130),'lost':(240,120,110)}.get(oc.get('result'),(245,197,66))
         txt=oc['text']; w=pd.textlength(txt,font=f4)
         bx=18; by=HDR+VH-52; pd.rounded_rectangle([bx,by,bx+w+42,by+36],8,fill=(11,22,34))

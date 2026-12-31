@@ -101,7 +101,16 @@ add them here and to `check_rules.py`.
 10. **Do not call a shot's height or result from a distant view.** In that clip a shot read as "low",
    with players bunched in the goalmouth, was a point over the bar. If the ball is not seen crossing,
    say the result is unclear and ask, or use the match data.
-11. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
+11. **TV coverage is a different job from one continuous clip.** It has cuts, close-ups and replays, and
+    chaining frames across a cut drifts badly. The main camera sits at one fixed spot, so solve that spot
+    once and only pan, tilt and zoom per frame: use **Route B** below. Map live wide shots only; keep the
+    close-ups in the video while the dots glide between the wide shots either side.
+12. **After a close-up, do not assume a player is the same man.** Give him a new label unless a shirt
+    number or an unbroken view links him. Close-ups are the best place to read who has the ball.
+13. **The far sideline can snap to the bottom of the ad boards**, about 2 m out, while the printed fit still
+    looks good. Zoom in on the far side in `camcheck_shot*.jpg`. If it sits on the board, list the shot in
+    `strict_shots`.
+14. **When the clip cannot be calibrated**, fall back to placing players by eye. Anchor every player
    to what you can see: posts, a line, the D, a flag, other players. Set the subtitle to
    "schematic · positions estimated by eye" and tell the user that this clip could not be measured.
 
@@ -134,12 +143,45 @@ Write down:
 - the key moments: settled set-up, strike, ball in flight, first contact or break, outcome;
 - which frame shows the most pitch markings. That frame becomes the reference.
 
-### 2. Camera motion
+**Then choose a route.**
+- **Route A (steps 2 to 5):** one continuous clip, such as Veo or a hand-held camera.
+- **Route B (below, in place of steps 2 to 5's measuring):** TV or any fixed camera that pans and zooms, or any
+  clip with cuts. It takes about a minute to compute. Veo follow-cam pictures are cut from a panorama, so use Route A.
+
+### Route B: fixed camera with cuts
+```bash
+python3 $S/shots.py "$V" $WD mask=0,0,52,38 mask=160,28,372,54   # masks: score bug, clock, channel logo
+```
+1. **Pick the shots.** Look at `shots.jpg`. In `shots.json` set `"use": false` on close-ups, replays, crowd shots and
+   any shot from another camera. Slow dissolves are not detected: split those shots by hand. For a long clip, trim
+   to the live passage first. If the clip holds several plays, treat each as its own clip and work folder.
+2. **Landmarks.** Read one clear frame in **every** used shot with `zoom.py`, and write `landmarks.json` (format in
+   the `fixedcam.py` docstring). Mostly read lines, two or three points along each. Put the arcs, D and
+   sidelines on the best frame. Lines from the other half let it solve the length.
+```bash
+python3 $S/fixedcam.py $WD $WD/landmarks.json
+python3 $S/blobs.py $WD $WD/teams.json          # kit rules: light, dark, blue, red, yellow
+python3 $S/review.py $WD $WD/r1.jpg 0.1 2.0 3.7  # add "grid" to draw the pitch lines
+```
+3. **Check the camera.** Most starts should agree, landmark errors should be under about 8 px, and the lines should sit
+   on the paint in every `camcheck_shot*.jpg`. A normal result is 85% or more of line points within 2.5 px.
+4. **Place the players.** Choose 12 to 20 key moments for 30 seconds of play. On the `review.py` sheets, read every
+   player's feet in clip pixels and write `places.txt` (format in the `place.py` docstring), including anyone
+   without a box. `blobs.py` is only a draft: it misses small far-off players, merges pairs, and can box painted
+   letters. If both teams wear dark kits, it cannot tell them apart.
+```bash
+python3 $S/place.py $WD $WD/places.txt           # -> places.json: times and players for spec.json
+```
+   Anyone flagged TOO FAST is nearly always two players swapped. Fix the ids, not the numbers.
+5. **Build the spec** from `places.json`, following step 5's rules and read, then render (step 6). Label only the players
+   who handle the ball (A, B, C), so the read can say "A to B". Pixels are read at the feet: if the keeper
+   and ball at a kickout are not in view at the strike, put them on the spot and say so.
+
+### 2. Camera motion (Route A)
 ```bash
 python3 $S/chain.py "$V" $WD <REF_FRAME> mask=0,0,70,32   # mask any score bug or overlay
 ```
-If the weakest link is under about 40 inliers, there is a cut. Treat each shot separately by trimming
-the clip with ffmpeg.
+If the weakest link is under about 40 inliers, there is a cut: use Route B, or trim to one shot with ffmpeg.
 
 ### 3. Calibrate the pitch
 - **Pitch coordinates:** metres. x runs out from the goal line of the end being shown, and y runs
@@ -160,7 +202,7 @@ the clip with ffmpeg.
 - **Checking:** look at every `check_*.jpg`. The magenta lines must sit on the painted lines and
   posts across the whole clip. Each landmark's error should be under about 8 px. A big error on one
   landmark usually means a misread or a wrong line identity. Try the alternatives and keep the best.
-  If you cannot get a good overlay, go to the by-eye fallback (lesson 11).
+  If you cannot get a good overlay, go to the by-eye fallback (lesson 14).
 
 ### 4. Track, refine, colours
 ```bash
@@ -300,7 +342,10 @@ Send the mp4 and one or two stills, using SendUserFile. In a few lines, tell the
   `direction` arrow follows. Do not hand-write arrows.
 - **`estimated: true`** draws a faint ring labelled "Out of shot": for players placed by a rule or
   from memory, never seen at that moment.
-- **`xmax`:** how much of the pitch to draw, in metres from the goal; 74 is about half a pitch.
+- **`xmax`:** how much of the pitch to draw, in metres from the goal; 74 is about half a pitch. Past halfway, the
+  other half's 65 and 45 are drawn too.
+- **Long clips:** give an event `keep` (seconds its line stays after landing) and the outcome `t1` (when its tag
+  goes), so an early kickout does not clutter the rest.
 - **Phase reads** show in a card under the video. `zones` shade a band (all of the width unless `y0`
   and `y1` are given) and fade in and out. `outcome` shows as a tag on the video from `t`, with a
   green dot for `won`, red for `lost` and yellow for `contested`. All three are optional.
@@ -317,6 +362,12 @@ An example spec, positioned by eye, is in `examples/attack_by_eye.json`.
 | `sheet.py` | contact sheet with timestamps |
 | `zoom.py` | enlarged crop with pixel rulers, for reading landmarks |
 | `chain.py` | camera pan and zoom, so every frame maps to one reference frame (`H.npy`, `meta.json`) |
+| `shots.py` | Route B: finds the cuts and shows each shot (`shots.json`, `shots.jpg`) |
+| `fixedcam.py` | Route B: solves the camera's spot, the pitch size, and pan, tilt and zoom per frame (`cam.npz`) |
+| `blobs.py` | Route B: finds players by kit colour (`people.json`) |
+| `review.py` | Route B: labelled frames with pixel rulers, for reading positions |
+| `place.py` | Route B: pixels to metres, speed check, players for the spec (`places.json`) |
+| `cam.py` | Route B: shared helpers, not run directly |
 | `calib.py` | fits the pitch to your landmarks, lines and arcs (`G.npy`), can solve the width, and draws check overlays |
 | `refine.py` | per-frame snap of the pitch onto the painted lines and arcs, removing drift (`Gs.npy`) |
 | `track.py` | YOLOv8 + ByteTrack people and ball detection with shirt colour (`tracks.json`) |
